@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/internal/goldencheck"
 )
 
@@ -200,6 +201,11 @@ func TestSemgrepShape_SnippetCredentialsMaskedAndSpansKept(t *testing.T) {
 		fd := res.Report.Findings[0]
 		if strings.Contains(fd.Location.Snippet, pw) || !strings.Contains(fd.Location.Snippet, "const password") {
 			t.Fatalf("%s: snippet %q", f, fd.Location.Snippet)
+		}
+		// The key the receiver derives from the code is the one the
+		// unmasked code gave.
+		if got, want := fd.PartialFingerprints[fingerprint.PartialSnippetHash], fingerprint.SnippetHash(`const password = "`+pw+`"`); got != want {
+			t.Fatalf("%s: snippet hash %q, want %q", f, got, want)
 		}
 		df := fd.DataFlow
 		if df == nil || len(df.Sources) != 1 || len(df.Intermediates) != 1 || len(df.Sinks) != 1 {

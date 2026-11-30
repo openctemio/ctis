@@ -12,6 +12,7 @@ import (
 
 	"github.com/openctemio/ctis/v2"
 	"github.com/openctemio/ctis/v2/codesnippet"
+	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/importer"
 )
 
@@ -329,5 +330,33 @@ func TestFill_MaxLocations(t *testing.T) {
 	st := fill(t, r, root, codesnippet.Options{MaxLocations: 3})
 	if st.Locations != 3 || r.Findings[4].Location.Snippet != "" {
 		t.Fatalf("stats %+v", st)
+	}
+}
+
+// The receiver keys a SAST finding on the hash of its code: a snippet read
+// here carries the hash of the code as the file holds it (masking and the
+// snippet cap change nothing), and a hash already set is kept.
+func TestFill_SnippetHashKeepsTheKey(t *testing.T) {
+	const pw = "hunter2-very-long-value"
+	code := map[int]string{3: `db.connect(password = "` + pw + `")`}
+	root := tree(t, map[string]string{"a.py": numbered(40, code), "b.py": numbered(40, nil)})
+	r := &ctis.Report{Findings: []ctis.Finding{
+		{Type: ctis.FindingTypeVulnerability, Title: "t", Location: &ctis.FindingLocation{Path: "a.py", StartLine: 3, EndLine: 3}},
+		{Type: ctis.FindingTypeVulnerability, Title: "t", Location: &ctis.FindingLocation{Path: "b.py", StartLine: 1, EndLine: 30}},
+		{Type: ctis.FindingTypeVulnerability, Title: "t", Location: &ctis.FindingLocation{Path: "b.py", StartLine: 5, EndLine: 5},
+			PartialFingerprints: map[string]string{fingerprint.PartialSnippetHash: "0123456789abcdef0123456789abcdef"}},
+	}}
+	fill(t, r, root, codesnippet.Options{})
+	if got, want := r.Findings[0].PartialFingerprints[fingerprint.PartialSnippetHash], fingerprint.SnippetHash(code[3]); got != want {
+		t.Fatalf("hash %q, want the hash of the unmasked line %q", got, want)
+	}
+	if strings.Contains(r.Findings[0].Location.Snippet, pw) {
+		t.Fatal("credential in the snippet")
+	}
+	if got, want := r.Findings[1].PartialFingerprints[fingerprint.PartialSnippetHash], fingerprint.SnippetHash(lines(1, fingerprint.MaxSnippetHashLines)); got != want {
+		t.Fatalf("long match: hash %q, want the hash of its first %d lines", got, fingerprint.MaxSnippetHashLines)
+	}
+	if got := r.Findings[2].PartialFingerprints[fingerprint.PartialSnippetHash]; got != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("producer hash replaced: %q", got)
 	}
 }

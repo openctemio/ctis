@@ -316,7 +316,18 @@ func (b *Builder) finding(f ctis.Finding) error {
 	// source, and a credential on that line is not what the finding is
 	// about (a secret finding's snippet is its masked match).
 	if l := f.Location; l != nil && f.Type != ctis.FindingTypeSecret {
-		l.Snippet = ctis.RedactCodeSecrets(l.Snippet)
+		if masked := ctis.RedactCodeSecrets(l.Snippet); masked != l.Snippet {
+			// The receiver keys a SAST finding on the hash of its code:
+			// the hash of the code as the tool gave it travels as the
+			// partial fingerprint, so masking re-keys nothing.
+			if h := fingerprint.SnippetHash(l.Snippet); h != "" && f.PartialFingerprints[fingerprint.PartialSnippetHash] == "" {
+				if f.PartialFingerprints == nil {
+					f.PartialFingerprints = map[string]string{}
+				}
+				f.PartialFingerprints[fingerprint.PartialSnippetHash] = h
+			}
+			l.Snippet = masked
+		}
 		l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
 	}
 	b.res.Report.Findings = append(b.res.Report.Findings, f)

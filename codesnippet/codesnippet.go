@@ -25,6 +25,11 @@
 //   - a secret finding is never read: its snippet is the scanner's masked
 //     match, and the file holds the raw secret.
 //
+// A receiver keys a SAST finding on the hash of its code. When Fill gives a
+// finding its snippet, it also sets the partial fingerprint snippetHash/v1
+// to the hash of the code as the file holds it (unless the producer set
+// one): masking a credential in the shown code then changes no key.
+//
 // Code the tool gave is kept as it is. The context around it is read only
 // when the file holds that code at those lines; otherwise the location keeps
 // the tool's code without context (Stats.Mismatched).
@@ -46,6 +51,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/openctemio/ctis/v2"
+	"github.com/openctemio/ctis/v2/fingerprint"
 )
 
 // Placeholder is what Semgrep without a login writes in place of the
@@ -149,8 +155,20 @@ func Fill(r *ctis.Report, fsys fs.FS, o Options) Stats {
 			continue
 		}
 		touched := false
-		for _, l := range locations(f) {
-			if rd.findingLocation(l) {
+		for k, l := range locations(f) {
+			filled, hash := rd.findingLocation(l)
+			if filled {
+				touched = true
+			}
+			if k == 0 && l == f.Location && hash != "" && f.PartialFingerprints[fingerprint.PartialSnippetHash] == "" {
+				// The receiver keys a SAST finding on the hash of its
+				// code. The code read here is masked; the hash of the code
+				// as the file holds it (the value a producer without the
+				// snippet sends) keeps the finding's key.
+				if f.PartialFingerprints == nil {
+					f.PartialFingerprints = map[string]string{}
+				}
+				f.PartialFingerprints[fingerprint.PartialSnippetHash] = hash
 				touched = true
 			}
 		}
@@ -200,31 +218,34 @@ type reader struct {
 	st   *Stats
 }
 
-// findingLocation fills l; it reports whether l changed.
-func (rd *reader) findingLocation(l *ctis.FindingLocation) bool {
+// findingLocation fills l; it reports whether l changed and, when it
+// filled the snippet, the hash of the code read.
+func (rd *reader) findingLocation(l *ctis.FindingLocation) (bool, string) {
 	placeholder := strings.TrimSpace(l.Snippet) == Placeholder
 	needSnippet := placeholder || strings.TrimSpace(l.Snippet) == ""
 	needContext := strings.TrimSpace(l.ContextSnippet) == ""
 	if !needSnippet && !needContext {
-		return false
+		return false, ""
 	}
 	if placeholder {
 		l.Snippet = ""
 	}
 	w, ok := rd.read(l.Path, l.StartLine, l.EndLine)
 	if !ok {
-		return placeholder
+		return placeholder, ""
 	}
 	if !needSnippet && !agrees(l.Snippet, w.snippet) {
 		// The tool's code is not what the file holds at those lines (a
 		// different checkout, a path the tool reported elsewhere): the
 		// tool's code is kept and no context is guessed around it.
 		rd.st.Mismatched++
-		return false
+		return false, ""
 	}
 	changed := placeholder
+	hash := ""
 	if needSnippet && w.snippet != "" {
 		l.Snippet = w.snippet
+		hash = w.hash
 		rd.st.Snippets++
 		changed = true
 	}
@@ -233,7 +254,7 @@ func (rd *reader) findingLocation(l *ctis.FindingLocation) bool {
 		rd.st.Contexts++
 		changed = true
 	}
-	return changed
+	return changed, hash
 }
 
 // flowLocation fills a data-flow step; it reports whether l changed.
@@ -266,6 +287,9 @@ func (rd *reader) flowLocation(l *ctis.DataFlowLocation) bool {
 }
 
 type window struct {
+	// hash is the SnippetHash of the flagged lines as the file holds them
+	// (at most fingerprint.MaxSnippetHashLines), before any masking.
+	hash         string
 	snippet      string
 	context      string
 	contextStart int
@@ -337,6 +361,11 @@ func (rd *reader) read(p string, start, end int) (window, bool) {
 		rd.st.Unreadable++
 		return window{}, false
 	}
+	hashed := snip
+	if len(hashed) > fingerprint.MaxSnippetHashLines {
+		hashed = hashed[:fingerprint.MaxSnippetHashLines]
+	}
+	w.hash = fingerprint.SnippetHash(strings.Join(hashed, "\n"))
 	snip = capBytes(snip, o.MaxSnippetBytes)
 	w.snippet = ctis.RedactCodeSecrets(strings.Join(snip, "\n"))
 	if strings.TrimSpace(w.snippet) == "" {
