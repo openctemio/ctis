@@ -13,8 +13,8 @@ var _ = registerSpec(Spec{
 	Rules: []string{
 		"One finding per result, filed on Options.Repository, else Options.DefaultAsset, else an unclassified asset named after the tool (with an issue).",
 		"Severity: ERROR high, WARNING medium, INFO low, INVENTORY and EXPERIMENT info; native.severity keeps the word. Confidence from metadata.confidence (HIGH 90, MEDIUM 70, LOW 50).",
-		"The placeholder \"requires login\" that semgrep writes in fingerprint and lines without a login is no value and is dropped; the partial fingerprint is then left out. The fingerprint is always recipe v2 over path, rule and lines.",
-		"A taint trace is read in both forms semgrep writes (objects, or the tagged [\"CliLoc\", [location, content]]); call steps are skipped. The trace is bounded and cleaned by ctis.NormalizeDataFlow: at most ctis.MaxDataFlowSteps steps, repository-relative paths (an absolute path outside the repository is dropped, the step kept), credentials in snippets masked. It never feeds the fingerprint.",
+		"The placeholder \"requires login\" that semgrep writes in fingerprint and lines without a login is no value and is dropped; the partial fingerprint is then left out. A producer that has the source fills the code and the lines around every location with the codesnippet package. The fingerprint is always recipe v2 over path, rule and lines.",
+		"A taint trace is read in both forms semgrep writes (objects, or the tagged [\"CliLoc\", [location, content]]); call steps are skipped. Each step keeps its span (line, column, end line, end column; the end column is one past the last character), so a reader can mark the token in its line. The trace is bounded and cleaned by ctis.NormalizeDataFlow: at most ctis.MaxDataFlowSteps steps, repository-relative paths (an absolute path under Options.SourceRoot is made relative to it; any other absolute path outside the repository is dropped, the step kept), credentials in snippets masked. It never feeds the fingerprint.",
 		"An ignored result (nosemgrep) gets an in-source suppression. Errors become issues.",
 	},
 	Fields: sgFields,

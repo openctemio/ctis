@@ -426,6 +426,7 @@ func sarifLocationOf(l *ctis.FindingLocation) *Location {
 		if hasRegion {
 			pl.Region = region
 		}
+		pl.ContextRegion = sarifContextRegion(l.ContextSnippet, l.ContextStartLine)
 		loc.PhysicalLocation = pl
 	}
 	if ll := l.LogicalLocation; ll != nil && (ll.Name != "" || ll.FullyQualifiedName != "" || ll.Kind != "") {
@@ -493,7 +494,8 @@ func sarifCodeFlowOf(df *ctis.DataFlow) *sarifOutCodeFlow {
 		if region.StartLine > 0 || region.EndLine > 0 || region.StartColumn > 0 || region.EndColumn > 0 || region.Snippet != nil {
 			pl.Region = region
 		}
-		if pl.ArtifactLocation != nil || pl.Region != nil {
+		pl.ContextRegion = sarifContextRegion(s.ContextSnippet, s.ContextStartLine)
+		if pl.ArtifactLocation != nil || pl.Region != nil || pl.ContextRegion != nil {
 			fl.PhysicalLocation = pl
 		}
 		if s.Function != "" {

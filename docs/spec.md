@@ -993,6 +993,8 @@ Location in data flow trace (SARIF threadFlowLocation)
 | `class_name` | string |  | maxLength 1024 | Class/struct name (if applicable) |
 | `column` | integer |  | minimum 1 | Column number (1-indexed) |
 | `content` | string |  | maxLength 16384 | Code content at this location |
+| `context_snippet` | string |  | maxLength 65536 | Surrounding code: a few lines before and after the step |
+| `context_start_line` | integer |  | minimum 1 | Line where context_snippet starts |
 | `end_column` | integer |  | minimum 1 | End column |
 | `end_line` | integer |  | minimum 1 | End line for multi-line spans |
 | `function` | string |  | maxLength 1024 | Function/method name containing this location |

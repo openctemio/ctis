@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/ctis/v2/fingerprint"
 	"github.com/openctemio/ctis/v2/internal/goldencheck"
 )
 
@@ -178,5 +179,66 @@ func TestLeaks_Helpers(t *testing.T) {
 	}
 	if sanePURL("pkg:npm/a@1") == "" || sanePURL("pkg:npm/a b") != "" || sanePURL("npm/a") != "" {
 		t.Fatal("sanePURL")
+	}
+}
+
+// A code finding quotes a line of the scanned source; a credential on that
+// line is masked, in semgrep and opengrep output alike, and the step spans
+// of a taint trace are kept.
+func TestSemgrepShape_SnippetCredentialsMaskedAndSpansKept(t *testing.T) {
+	const pw = "Sup3r-Secret-Literal-42"
+	doc := `{"version": "1.0.0", "results": [{"check_id": "example.hardcoded", "path": "app/db.js",
+	  "start": {"line": 3, "col": 1}, "end": {"line": 3, "col": 40},
+	  "extra": {"message": "m", "severity": "ERROR", "lines": "const password = \"` + pw + `\"",
+	    "dataflow_trace": {"taint_source": ["CliLoc", [{"path": "app/db.js", "start": {"line": 19, "col": 15}, "end": {"line": 19, "col": 24}}, "req.query"]],
+	      "intermediate_vars": [{"location": {"path": "app/db.js", "start": {"line": 19, "col": 9}, "end": {"line": 19, "col": 12}}, "content": "sql"}],
+	      "taint_sink": ["CliLoc", [{"path": "app/db.js", "start": {"line": 20, "col": 12}, "end": {"line": 20, "col": 15}}, "sql"]]}}}], "errors": []}`
+	for _, f := range []Format{FormatSemgrep, FormatOpengrep} {
+		res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: f, Repository: "example.com/app"})
+		if err != nil {
+			t.Fatal(f, err)
+		}
+		fd := res.Report.Findings[0]
+		if strings.Contains(fd.Location.Snippet, pw) || !strings.Contains(fd.Location.Snippet, "const password") {
+			t.Fatalf("%s: snippet %q", f, fd.Location.Snippet)
+		}
+		// The key the receiver derives from the code is the one the
+		// unmasked code gave.
+		if got, want := fd.PartialFingerprints[fingerprint.PartialSnippetHash], fingerprint.SnippetHash(`const password = "`+pw+`"`); got != want {
+			t.Fatalf("%s: snippet hash %q, want %q", f, got, want)
+		}
+		df := fd.DataFlow
+		if df == nil || len(df.Sources) != 1 || len(df.Intermediates) != 1 || len(df.Sinks) != 1 {
+			t.Fatalf("%s: data flow %+v", f, df)
+		}
+		if s := df.Intermediates[0]; s.Line != 19 || s.Column != 9 || s.EndLine != 19 || s.EndColumn != 12 || s.Content != "sql" {
+			t.Fatalf("%s: step span %+v", f, s)
+		}
+	}
+}
+
+// A sensor runs the engine on its checkout and the trace names absolute
+// paths: Options.SourceRoot makes them relative instead of dropping them.
+func TestSemgrepShape_SourceRootMakesTracePathsRelative(t *testing.T) {
+	doc := `{"version": "1.0.0", "errors": [], "results": [{"check_id": "r", "path": "/work/scan-1/db/run.js",
+	  "start": {"line": 20, "col": 3}, "end": {"line": 20, "col": 17}, "extra": {"message": "m", "severity": "ERROR", "lines": "requires login",
+	  "dataflow_trace": {"taint_source": ["CliLoc", [{"path": "/work/scan-1/routes/report.js", "start": {"line": 19, "col": 7}, "end": {"line": 19, "col": 16}}, "req.query"]],
+	    "taint_sink": ["CliLoc", [{"path": "/work/scan-1/db/run.js", "start": {"line": 20, "col": 12}, "end": {"line": 20, "col": 15}}, "sql"]]}}}]}`
+	for _, root := range []string{"/work/scan-1", "/work/scan-1/"} {
+		res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: FormatOpengrep, Repository: "example.com/app", SourceRoot: root})
+		if err != nil {
+			t.Fatal(err)
+		}
+		df := res.Report.Findings[0].DataFlow
+		if df == nil || df.Sources[0].Path != "routes/report.js" || df.Sinks[0].Path != "db/run.js" {
+			t.Fatalf("root %q: data flow %+v", root, df)
+		}
+	}
+	res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: FormatSemgrep, Repository: "example.com/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if df := res.Report.Findings[0].DataFlow; df == nil || df.Sources[0].Path != "" {
+		t.Fatalf("without a root an absolute path is not guessed: %+v", df)
 	}
 }

@@ -4,7 +4,7 @@ Generated from `v2/interop/sarif/2.1.0/import.json`; regenerate with `go test ./
 
 - Format: `sarif`
 - Source versions: SARIF 2.1.0 (OASIS) as written by CodeQL, semgrep, trivy, gitleaks, betterleaks and other static analysis tools
-- Fields: 88 mapped, 46 ignored on purpose (66% mapped)
+- Fields: 92 mapped, 48 ignored on purpose (66% mapped)
 
 ## Rules
 
@@ -78,6 +78,11 @@ Generated from `v2/interop/sarif/2.1.0/import.json`; regenerate with `go test ./
 | `/runs[]/results[]/locations[]/physicalLocation/artifactLocation/uri` | `findings[].location.path` |  |
 | `/runs[]/results[]/locations[]/physicalLocation/artifactLocation/uriBaseId` |  | base of a relative uri on the scanning machine; the relative path is kept |
 | `/runs[]/results[]/locations[]/physicalLocation/artifactLocation/index` |  | index into run.artifacts; the uri is kept |
+| `/runs[]/results[]/locations[]/physicalLocation/contextRegion` | (container) |  |
+| `/runs[]/results[]/locations[]/physicalLocation/contextRegion/startLine` | `findings[].location.context_start_line` |  |
+| `/runs[]/results[]/locations[]/physicalLocation/contextRegion/snippet` | (container) |  |
+| `/runs[]/results[]/locations[]/physicalLocation/contextRegion/snippet/text` | `findings[].location.context_snippet (credentials masked)` |  |
+| `/runs[]/results[]/locations[]/physicalLocation/contextRegion/**` |  | other region members: the context starts at startLine and holds its text |
 | `/runs[]/results[]/locations[]/physicalLocation/region` | (container) |  |
 | `/runs[]/results[]/locations[]/physicalLocation/region/startLine` | `findings[].location.start_line` |  |
 | `/runs[]/results[]/locations[]/physicalLocation/region/endLine` | `findings[].location.end_line` |  |
@@ -158,6 +163,11 @@ Generated from `v2/interop/sarif/2.1.0/import.json`; regenerate with `go test ./
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/artifactLocation/uri` | `findings[].data_flow.*[].path (repository-relative; absolute runner paths dropped)` |  |
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/artifactLocation/uriBaseId` |  | base of a relative uri on the scanning machine; the relative path is kept |
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/artifactLocation/index` |  | index into run.artifacts; the uri is kept |
+| `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/contextRegion` | (container) |  |
+| `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/contextRegion/startLine` | `findings[].data_flow.*[].context_start_line` |  |
+| `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/contextRegion/snippet` | (container) |  |
+| `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/contextRegion/snippet/text` | `findings[].data_flow.*[].context_snippet (credentials masked)` |  |
+| `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/contextRegion/**` |  | other region members: the context starts at startLine and holds its text |
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/region` | (container) |  |
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/region/startLine` | `findings[].data_flow.*[].line` |  |
 | `/runs[]/results[]/codeFlows[]/threadFlows[]/locations[]/location/physicalLocation/region/endLine` | `findings[].data_flow.*[].end_line` |  |

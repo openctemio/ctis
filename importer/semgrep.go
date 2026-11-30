@@ -97,7 +97,13 @@ type sgTraceLoc struct {
 	Path    string
 	Line    int
 	Col     int
+	EndLine int
+	EndCol  int
 	Content string
+}
+
+func (l sgLoc) trace(content string) sgTraceLoc {
+	return sgTraceLoc{Path: l.Path, Line: l.Start.Line, Col: l.Start.Col, EndLine: l.End.Line, EndCol: l.End.Col, Content: content}
 }
 
 func (t *sgTrace) UnmarshalJSON(b []byte) error {
@@ -118,6 +124,7 @@ func (t *sgTrace) UnmarshalJSON(b []byte) error {
 type sgLoc struct {
 	Path  string `json:"path"`
 	Start sgPos  `json:"start"`
+	End   sgPos  `json:"end"`
 }
 
 // sgTraceLocs reads one part of a trace in either form; anything else is
@@ -134,7 +141,7 @@ func sgTraceLocs(raw json.RawMessage) []sgTraceLoc {
 	if json.Unmarshal(raw, &objs) == nil {
 		out := make([]sgTraceLoc, 0, len(objs))
 		for _, o := range objs {
-			out = append(out, sgTraceLoc{o.Location.Path, o.Location.Start.Line, o.Location.Start.Col, o.Content})
+			out = append(out, o.Location.trace(o.Content))
 		}
 		return out
 	}
@@ -156,7 +163,7 @@ func sgTraceLocs(raw json.RawMessage) []sgTraceLoc {
 		return nil
 	}
 	_ = json.Unmarshal(pair[1], &content)
-	return []sgTraceLoc{{loc.Path, loc.Start.Line, loc.Start.Col, content}}
+	return []sgTraceLoc{loc.trace(content)}
 }
 
 // sgPlaceholder is what semgrep writes in fingerprint and lines when the
@@ -215,7 +222,7 @@ func parseSemgrepShape(b *Builder, r io.Reader, eng sgEngine) error {
 			b.res.Stats.Skipped++
 			continue
 		}
-		f, ok := sgFinding(&res, eng)
+		f, ok := sgFinding(&res, eng, b.opts.SourceRoot)
 		if !ok {
 			b.issue(doc.issueAt("/results[]", i, ptr, "result without check_id or path: skipped"))
 			b.res.Stats.Skipped++
@@ -244,7 +251,7 @@ func sgErrorKind(raw json.RawMessage) string {
 	return ""
 }
 
-func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
+func sgFinding(r *sgResult, eng sgEngine, root string) (ctis.Finding, bool) {
 	rule := line(r.CheckID, capShort)
 	path := line(r.Path, 1024)
 	if rule == "" || path == "" {
@@ -320,7 +327,7 @@ func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
 	// finding keeps its identity whichever engine reports it.
 	f.Fingerprint = fingerprint.V2SAST(r.Path, r.CheckID, r.Start.Line, r.End.Line)
 	if t := r.Extra.Dataflow; t != nil {
-		f.DataFlow = sgDataFlow(t)
+		f.DataFlow = sgDataFlow(t, root)
 	}
 	if r.Extra.IsIgnored {
 		f.Suppression = &ctis.Suppression{Kind: "in_source", Status: "accepted", Justification: "nosemgrep"}
@@ -330,7 +337,7 @@ func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
 	return f, true
 }
 
-func sgDataFlow(t *sgTrace) *ctis.DataFlow {
+func sgDataFlow(t *sgTrace, root string) *ctis.DataFlow {
 	df := &ctis.DataFlow{}
 	idx := 0
 	add := func(dst *[]ctis.DataFlowLocation, locs []sgTraceLoc, typ ctis.DataFlowLocationType) {
@@ -338,7 +345,13 @@ func sgDataFlow(t *sgTrace) *ctis.DataFlow {
 			if idx >= ctis.MaxDataFlowSteps {
 				return
 			}
-			*dst = append(*dst, ctis.DataFlowLocation{Path: l.Path, Line: l.Line, Column: l.Col, Content: l.Content, Index: idx, Type: typ})
+			// The span of the step: semgrep columns are 1-based, the end
+			// column one past the last character (as in SARIF).
+			step := ctis.DataFlowLocation{Path: l.Path, Line: l.Line, Column: l.Col, Content: l.Content, Index: idx, Type: typ}
+			if l.EndLine >= l.Line && l.EndLine > 0 {
+				step.EndLine, step.EndColumn = l.EndLine, l.EndCol
+			}
+			*dst = append(*dst, step)
 			idx++
 		}
 	}
@@ -346,6 +359,9 @@ func sgDataFlow(t *sgTrace) *ctis.DataFlow {
 	add(&df.Intermediates, t.Intermediates, ctis.DataFlowLocationPropagator)
 	add(&df.Sinks, t.Sink, ctis.DataFlowLocationSink)
 	// Bounds, repository-relative paths, credentials in snippets masked.
+	if root != "" {
+		return ctis.NormalizeDataFlow(df, root)
+	}
 	return ctis.NormalizeDataFlow(df)
 }
 

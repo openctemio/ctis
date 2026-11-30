@@ -169,6 +169,27 @@ type LogicalLocation struct {
 type PhysicalLocation struct {
 	ArtifactLocation *ArtifactLocation `json:"artifactLocation,omitempty"`
 	Region           *Region           `json:"region,omitempty"`
+	// ContextRegion is the code around Region (SARIF 2.1.0 section
+	// 3.29.5): CTIS context_snippet and context_start_line.
+	ContextRegion *Region `json:"contextRegion,omitempty"`
+}
+
+// sarifContextRegion is the SARIF contextRegion of a CTIS context: the lines
+// from start, with their text. nil when there is none.
+func sarifContextRegion(snippet string, start int) *Region {
+	if strings.TrimSpace(snippet) == "" || start <= 0 {
+		return nil
+	}
+	return &Region{StartLine: start, EndLine: start + strings.Count(snippet, "\n"), Snippet: &Snippet{Text: snippet}}
+}
+
+// ctisContext reads a SARIF contextRegion back: its text and the line it
+// starts at, or nothing when either is missing.
+func ctisContext(r *Region) (string, int) {
+	if r == nil || r.Snippet == nil || strings.TrimSpace(r.Snippet.Text) == "" || r.StartLine <= 0 {
+		return "", 0
+	}
+	return r.Snippet.Text, r.StartLine
 }
 
 // ArtifactLocation contains file path.
@@ -469,6 +490,7 @@ func convertSARIFResult(result *Result, rule *Rule, ruleID, toolName string, roo
 					finding.Location.Snippet = r.Snippet.Text
 				}
 			}
+			finding.Location.ContextSnippet, finding.Location.ContextStartLine = ctisContext(pl.ContextRegion)
 		}
 		if len(loc.LogicalLocations) > 0 {
 			ll := loc.LogicalLocations[0]

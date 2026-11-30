@@ -59,6 +59,11 @@ type DataFlowLocation struct {
 	// Code content at this location
 	Content string `json:"content,omitempty"`
 
+	// Surrounding code and the line it starts at: a few lines before and
+	// after the step, read by a producer that has the source (codesnippet).
+	ContextSnippet   string `json:"context_snippet,omitempty"`
+	ContextStartLine int    `json:"context_start_line,omitempty"`
+
 	// Variable or expression name
 	Label string `json:"label,omitempty"`
 

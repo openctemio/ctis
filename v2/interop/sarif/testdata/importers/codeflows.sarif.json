@@ -24,7 +24,7 @@
           "level": "error",
           "message": {"text": "This query string depends on a user-provided value."},
           "locations": [
-            {"physicalLocation": {"artifactLocation": {"uri": "src/db/orders.js", "uriBaseId": "%SRCROOT%"}, "region": {"startLine": 22, "startColumn": 18, "endColumn": 41}}}
+            {"physicalLocation": {"artifactLocation": {"uri": "src/db/orders.js", "uriBaseId": "%SRCROOT%"}, "region": {"startLine": 22, "startColumn": 18, "endColumn": 41}, "contextRegion": {"startLine": 20, "endLine": 23, "snippet": {"text": "function find(id) {\n  const password = \"Orders-Db-Pass-2026\";\n  return db.query(\"SELECT * FROM orders WHERE id = \" + id);\n}"}}}}
           ],
           "codeFlows": [
             {
@@ -35,7 +35,7 @@
                     {
                       "kinds": ["source"],
                       "location": {
-                        "physicalLocation": {"artifactLocation": {"uri": "file:///home/runner/work/shop/shop/src/routes/orders.js"}, "region": {"startLine": 9, "startColumn": 14, "endLine": 9, "endColumn": 26, "snippet": {"text": "const id = req.query.id;"}}},
+                        "physicalLocation": {"artifactLocation": {"uri": "file:///home/runner/work/shop/shop/src/routes/orders.js"}, "region": {"startLine": 9, "startColumn": 14, "endLine": 9, "endColumn": 26, "snippet": {"text": "const id = req.query.id;"}}, "contextRegion": {"startLine": 7, "endLine": 11, "snippet": {"text": "router.get(\"/orders\", (req, res) => {\n  // the id comes from the query string\n  const id = req.query.id;\n  res.json(find(id));\n});"}}},
                         "logicalLocations": [{"name": "getOrder", "fullyQualifiedName": "routes.orders.getOrder"}],
                         "message": {"text": "req.query.id"}
                       }

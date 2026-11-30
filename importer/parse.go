@@ -64,6 +64,12 @@ type Options struct {
 	Branch     string
 	CommitSHA  string
 
+	// SourceRoot is the absolute directory the scanned tree was at when
+	// the tool ran (a sensor's checkout). A data flow step's absolute path
+	// under it is made relative to it; without it, an absolute step path is
+	// kept only when another path of the flow reveals the root.
+	SourceRoot string
+
 	// SARIF only. ToolType is the kind of tool that wrote the log: "sast",
 	// "sca", "secret", "iac" or "web3". It decides the type of every finding
 	// and the tool's techniques instead of the rule tags and the tool name
@@ -312,6 +318,24 @@ func (b *Builder) finding(f ctis.Finding) error {
 	// Every format: a secret finding's unmasked snippet or masked value is
 	// masked, here and wherever another field repeats it.
 	ctis.RedactSecretFinding(&f)
+	// Every other finding: the code it quotes is a line of the scanned
+	// source, and a credential on that line is not what the finding is
+	// about (a secret finding's snippet is its masked match).
+	if l := f.Location; l != nil && f.Type != ctis.FindingTypeSecret {
+		if masked := ctis.RedactCodeSecrets(l.Snippet); masked != l.Snippet {
+			// The receiver keys a SAST finding on the hash of its code:
+			// the hash of the code as the tool gave it travels as the
+			// partial fingerprint, so masking re-keys nothing.
+			if h := fingerprint.SnippetHash(l.Snippet); h != "" && f.PartialFingerprints[fingerprint.PartialSnippetHash] == "" {
+				if f.PartialFingerprints == nil {
+					f.PartialFingerprints = map[string]string{}
+				}
+				f.PartialFingerprints[fingerprint.PartialSnippetHash] = h
+			}
+			l.Snippet = masked
+		}
+		l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+	}
 	b.res.Report.Findings = append(b.res.Report.Findings, f)
 	b.res.Stats.BySeverity[f.Severity]++
 	return nil
