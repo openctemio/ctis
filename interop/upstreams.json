@@ -107,12 +107,12 @@
       "vendored": [
         {
           "version": "2.3",
-          "ref": "v2.3",
+          "ref": "v2.3.1",
           "files": [
             {
               "path": "schemas/spdx-schema.json",
               "file": "spdx-schema.json",
-              "sha256": "239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b"
+              "sha256": "4126dc29f15e92feec92e9622f4939131ad58b125d6f578aa93e980a6e6f3212"
             }
           ]
         }
