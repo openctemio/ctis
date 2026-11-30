@@ -53,7 +53,9 @@
         "path": "src/db/orders.js",
         "start_line": 22,
         "start_column": 18,
-        "end_column": 41
+        "end_column": 41,
+        "context_snippet": "function find(id) {\n  const password = \"Orde********\";\n  return db.query(\"SELECT * FROM orders WHERE id = \" + id);\n}",
+        "context_start_line": 20
       },
       "vulnerability": {
         "cwe_ids": [
@@ -73,6 +75,8 @@
             "column": 14,
             "end_column": 26,
             "content": "const id = req.query.id;",
+            "context_snippet": "router.get(\"/orders\", (req, res) => {\n  // the id comes from the query string\n  const id = req.query.id;\n  res.json(find(id));\n});",
+            "context_start_line": 7,
             "label": "req.query.id",
             "type": "source",
             "function": "routes.orders.getOrder"

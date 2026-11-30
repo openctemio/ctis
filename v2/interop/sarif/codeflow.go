@@ -214,6 +214,7 @@ func sarifFlowStep(fl *sarifFlowLocation) (ctis.DataFlowLocation, bool) {
 				l.Content = r.Snippet.Text
 			}
 		}
+		l.ContextSnippet, l.ContextStartLine = ctisContext(pl.ContextRegion)
 	}
 	if len(fl.LogicalLocations) > 0 {
 		ll := fl.LogicalLocations[0]
