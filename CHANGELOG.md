@@ -12,7 +12,7 @@ All notable changes to CTIS. The format follows [Keep a Changelog](https://keepa
 
 ### Changed
 
-- `importer`: a code finding's snippet and context have credentials masked (`RedactCodeSecrets`), in every format, as a data flow step's code already had. When masking changes a snippet, the partial fingerprint `snippetHash/v1` carries the hash of the code as the tool gave it, so a receiver that keys SAST findings on their code keeps the key (it must prefer that partial fingerprint over hashing the masked snippet). Semgrep and opengrep data flow steps keep their end line and end column (one past the last character), so a reader can mark the token in its line.
+- `importer`: a code finding's snippet and context have credentials masked (`RedactCodeSecrets`), in every format, as a data flow step's code already had. When masking changes a snippet, the partial fingerprint `snippetHash/v1` carries the hash of the code as the tool gave it, so a receiver that keys SAST findings on their code keeps the key (it must prefer that partial fingerprint over hashing the masked snippet). Semgrep and opengrep data flow steps keep their end line and end column (one past the last character), so a reader can mark the token in its line. `importer.Options.SourceRoot`: the directory a producer ran the tool in; a data flow step path under it is made relative instead of dropped (a sensor runs semgrep on an absolute checkout path).
 
 ## [2.0.4] - 2026-11-08
 

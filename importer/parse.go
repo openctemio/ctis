@@ -64,6 +64,12 @@ type Options struct {
 	Branch     string
 	CommitSHA  string
 
+	// SourceRoot is the absolute directory the scanned tree was at when
+	// the tool ran (a sensor's checkout). A data flow step's absolute path
+	// under it is made relative to it; without it, an absolute step path is
+	// kept only when another path of the flow reveals the root.
+	SourceRoot string
+
 	// SARIF only. ToolType is the kind of tool that wrote the log: "sast",
 	// "sca", "secret", "iac" or "web3". It decides the type of every finding
 	// and the tool's techniques instead of the rule tags and the tool name

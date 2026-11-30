@@ -216,3 +216,29 @@ func TestSemgrepShape_SnippetCredentialsMaskedAndSpansKept(t *testing.T) {
 		}
 	}
 }
+
+// A sensor runs the engine on its checkout and the trace names absolute
+// paths: Options.SourceRoot makes them relative instead of dropping them.
+func TestSemgrepShape_SourceRootMakesTracePathsRelative(t *testing.T) {
+	doc := `{"version": "1.0.0", "errors": [], "results": [{"check_id": "r", "path": "/work/scan-1/db/run.js",
+	  "start": {"line": 20, "col": 3}, "end": {"line": 20, "col": 17}, "extra": {"message": "m", "severity": "ERROR", "lines": "requires login",
+	  "dataflow_trace": {"taint_source": ["CliLoc", [{"path": "/work/scan-1/routes/report.js", "start": {"line": 19, "col": 7}, "end": {"line": 19, "col": 16}}, "req.query"]],
+	    "taint_sink": ["CliLoc", [{"path": "/work/scan-1/db/run.js", "start": {"line": 20, "col": 12}, "end": {"line": 20, "col": 15}}, "sql"]]}}}]}`
+	for _, root := range []string{"/work/scan-1", "/work/scan-1/"} {
+		res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: FormatOpengrep, Repository: "example.com/app", SourceRoot: root})
+		if err != nil {
+			t.Fatal(err)
+		}
+		df := res.Report.Findings[0].DataFlow
+		if df == nil || df.Sources[0].Path != "routes/report.js" || df.Sinks[0].Path != "db/run.js" {
+			t.Fatalf("root %q: data flow %+v", root, df)
+		}
+	}
+	res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: FormatSemgrep, Repository: "example.com/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if df := res.Report.Findings[0].DataFlow; df == nil || df.Sources[0].Path != "" {
+		t.Fatalf("without a root an absolute path is not guessed: %+v", df)
+	}
+}

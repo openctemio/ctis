@@ -222,7 +222,7 @@ func parseSemgrepShape(b *Builder, r io.Reader, eng sgEngine) error {
 			b.res.Stats.Skipped++
 			continue
 		}
-		f, ok := sgFinding(&res, eng)
+		f, ok := sgFinding(&res, eng, b.opts.SourceRoot)
 		if !ok {
 			b.issue(doc.issueAt("/results[]", i, ptr, "result without check_id or path: skipped"))
 			b.res.Stats.Skipped++
@@ -251,7 +251,7 @@ func sgErrorKind(raw json.RawMessage) string {
 	return ""
 }
 
-func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
+func sgFinding(r *sgResult, eng sgEngine, root string) (ctis.Finding, bool) {
 	rule := line(r.CheckID, capShort)
 	path := line(r.Path, 1024)
 	if rule == "" || path == "" {
@@ -327,7 +327,7 @@ func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
 	// finding keeps its identity whichever engine reports it.
 	f.Fingerprint = fingerprint.V2SAST(r.Path, r.CheckID, r.Start.Line, r.End.Line)
 	if t := r.Extra.Dataflow; t != nil {
-		f.DataFlow = sgDataFlow(t)
+		f.DataFlow = sgDataFlow(t, root)
 	}
 	if r.Extra.IsIgnored {
 		f.Suppression = &ctis.Suppression{Kind: "in_source", Status: "accepted", Justification: "nosemgrep"}
@@ -337,7 +337,7 @@ func sgFinding(r *sgResult, eng sgEngine) (ctis.Finding, bool) {
 	return f, true
 }
 
-func sgDataFlow(t *sgTrace) *ctis.DataFlow {
+func sgDataFlow(t *sgTrace, root string) *ctis.DataFlow {
 	df := &ctis.DataFlow{}
 	idx := 0
 	add := func(dst *[]ctis.DataFlowLocation, locs []sgTraceLoc, typ ctis.DataFlowLocationType) {
@@ -359,6 +359,9 @@ func sgDataFlow(t *sgTrace) *ctis.DataFlow {
 	add(&df.Intermediates, t.Intermediates, ctis.DataFlowLocationPropagator)
 	add(&df.Sinks, t.Sink, ctis.DataFlowLocationSink)
 	// Bounds, repository-relative paths, credentials in snippets masked.
+	if root != "" {
+		return ctis.NormalizeDataFlow(df, root)
+	}
 	return ctis.NormalizeDataFlow(df)
 }
 
