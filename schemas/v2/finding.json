@@ -1007,6 +1007,16 @@
           "description": "Code content at this location",
           "maxLength": 16384
         },
+        "context_snippet": {
+          "type": "string",
+          "description": "Surrounding code: a few lines before and after the step",
+          "maxLength": 65536
+        },
+        "context_start_line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Line where context_snippet starts"
+        },
         "label": {
           "type": "string",
           "description": "Variable or expression name being tracked",

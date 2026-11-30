@@ -312,6 +312,13 @@ func (b *Builder) finding(f ctis.Finding) error {
 	// Every format: a secret finding's unmasked snippet or masked value is
 	// masked, here and wherever another field repeats it.
 	ctis.RedactSecretFinding(&f)
+	// Every other finding: the code it quotes is a line of the scanned
+	// source, and a credential on that line is not what the finding is
+	// about (a secret finding's snippet is its masked match).
+	if l := f.Location; l != nil && f.Type != ctis.FindingTypeSecret {
+		l.Snippet = ctis.RedactCodeSecrets(l.Snippet)
+		l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+	}
 	b.res.Report.Findings = append(b.res.Report.Findings, f)
 	b.res.Stats.BySeverity[f.Severity]++
 	return nil

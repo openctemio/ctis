@@ -28,6 +28,9 @@ const (
 	MaxDataFlowSteps = 100
 	// MaxDataFlowContentLen is the longest snippet of a step, in characters.
 	MaxDataFlowContentLen = 2048
+	// MaxDataFlowContextLen is the longest surrounding code of a step, in
+	// characters; a longer one is cut after its last whole line.
+	MaxDataFlowContextLen = 8192
 	// MaxDataFlowPathLen is the longest file path of a step, in characters.
 	// A longer path is dropped, not cut, so no path is invented.
 	MaxDataFlowPathLen = 1024
@@ -97,6 +100,11 @@ func NormalizeDataFlow(df *DataFlow, roots ...string) *DataFlow {
 		l.Column, l.EndColumn = flowNum(l.Column), flowNum(l.EndColumn)
 		l.ParameterIndex = flowNum(l.ParameterIndex)
 		l.Content = RedactCodeSecrets(flowText(l.Content, MaxDataFlowContentLen))
+		l.ContextSnippet = RedactCodeSecrets(contextText(l.ContextSnippet, MaxDataFlowContextLen))
+		l.ContextStartLine = flowNum(l.ContextStartLine)
+		if l.ContextSnippet == "" || l.ContextStartLine == 0 {
+			l.ContextSnippet, l.ContextStartLine = "", 0
+		}
 		l.Label = RedactCodeSecrets(flowLine(l.Label, MaxDataFlowLabelLen))
 		l.Notes = RedactCodeSecrets(flowText(l.Notes, MaxDataFlowLabelLen))
 		l.Function = flowLine(l.Function, MaxDataFlowLabelLen)
@@ -145,6 +153,32 @@ func flowNum(n int) int {
 		return 0
 	}
 	return n
+}
+
+// contextText is flowText for surrounding code: the ends are not trimmed
+// (the first line is the one context_start_line names, and its indentation
+// is kept) and a cut ends at a line break. Only whitespace is no context.
+func contextText(s string, limit int) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return r
+		}
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, s)
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= limit {
+		return s
+	}
+	cut := string([]rune(s)[:limit])
+	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
+		return cut[:i]
+	}
+	return ""
 }
 
 // flowText removes control characters other than tab, newline and carriage

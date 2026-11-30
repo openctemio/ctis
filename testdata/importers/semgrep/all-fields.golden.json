@@ -84,7 +84,9 @@
           {
             "path": "app/views.py",
             "line": 28,
+            "end_line": 28,
             "column": 13,
+            "end_column": 33,
             "content": "request.args['id']",
             "type": "source"
           }
@@ -93,7 +95,9 @@
           {
             "path": "app/views.py",
             "line": 29,
+            "end_line": 29,
             "column": 5,
+            "end_column": 10,
             "content": "query",
             "index": 1,
             "type": "propagator"
@@ -103,7 +107,9 @@
           {
             "path": "app/views.py",
             "line": 30,
+            "end_line": 30,
             "column": 9,
+            "end_column": 61,
             "content": "cur.execute(...)",
             "index": 2,
             "type": "sink"

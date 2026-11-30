@@ -180,3 +180,33 @@ func TestLeaks_Helpers(t *testing.T) {
 		t.Fatal("sanePURL")
 	}
 }
+
+// A code finding quotes a line of the scanned source; a credential on that
+// line is masked, in semgrep and opengrep output alike, and the step spans
+// of a taint trace are kept.
+func TestSemgrepShape_SnippetCredentialsMaskedAndSpansKept(t *testing.T) {
+	const pw = "Sup3r-Secret-Literal-42"
+	doc := `{"version": "1.0.0", "results": [{"check_id": "example.hardcoded", "path": "app/db.js",
+	  "start": {"line": 3, "col": 1}, "end": {"line": 3, "col": 40},
+	  "extra": {"message": "m", "severity": "ERROR", "lines": "const password = \"` + pw + `\"",
+	    "dataflow_trace": {"taint_source": ["CliLoc", [{"path": "app/db.js", "start": {"line": 19, "col": 15}, "end": {"line": 19, "col": 24}}, "req.query"]],
+	      "intermediate_vars": [{"location": {"path": "app/db.js", "start": {"line": 19, "col": 9}, "end": {"line": 19, "col": 12}}, "content": "sql"}],
+	      "taint_sink": ["CliLoc", [{"path": "app/db.js", "start": {"line": 20, "col": 12}, "end": {"line": 20, "col": 15}}, "sql"]]}}}], "errors": []}`
+	for _, f := range []Format{FormatSemgrep, FormatOpengrep} {
+		res, err := Parse(context.Background(), strings.NewReader(doc), Options{Format: f, Repository: "example.com/app"})
+		if err != nil {
+			t.Fatal(f, err)
+		}
+		fd := res.Report.Findings[0]
+		if strings.Contains(fd.Location.Snippet, pw) || !strings.Contains(fd.Location.Snippet, "const password") {
+			t.Fatalf("%s: snippet %q", f, fd.Location.Snippet)
+		}
+		df := fd.DataFlow
+		if df == nil || len(df.Sources) != 1 || len(df.Intermediates) != 1 || len(df.Sinks) != 1 {
+			t.Fatalf("%s: data flow %+v", f, df)
+		}
+		if s := df.Intermediates[0]; s.Line != 19 || s.Column != 9 || s.EndLine != 19 || s.EndColumn != 12 || s.Content != "sql" {
+			t.Fatalf("%s: step span %+v", f, s)
+		}
+	}
+}

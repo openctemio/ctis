@@ -91,7 +91,9 @@
             "label": "uid",
             "type": "source",
             "taint_state": "tainted",
-            "content": "uid = request.GET['id']"
+            "content": "uid = request.GET['id']",
+            "context_snippet": "def user(request):\n    # the user id comes from the query string\n    uid = request.GET['id']\n    cursor = connection.cursor()\n    cursor.execute(\"SELECT * FROM users WHERE id = '\" + uid + \"'\")",
+            "context_start_line": 38
           }
         ],
         "sinks": [

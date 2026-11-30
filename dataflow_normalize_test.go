@@ -112,3 +112,28 @@ func TestNormalizeDataFlow_Bounds(t *testing.T) {
 		t.Errorf("flags: confidence %d tainted %v cross_file %v", got.Confidence, got.IsTainted, got.IsCrossFile)
 	}
 }
+
+func TestNormalizeDataFlow_ContextSnippet(t *testing.T) {
+	long := strings.Repeat("x = 1\n", MaxDataFlowContextLen)
+	df := NormalizeDataFlow(&DataFlow{
+		Sources: []DataFlowLocation{{Path: "a.py", Line: 3, ContextSnippet: "\n    first()\n    password = \"s3cr3t-value-here\"\n", ContextStartLine: 1}},
+		Sinks: []DataFlowLocation{
+			{Path: "a.py", Line: 9, ContextSnippet: long, ContextStartLine: 4},
+			{Path: "a.py", Line: 10, ContextSnippet: "code", ContextStartLine: -1},
+		},
+	})
+	src := df.Sources[0]
+	// The ends are kept: the first line is the one context_start_line names.
+	if !strings.HasPrefix(src.ContextSnippet, "\n    first()") || src.ContextStartLine != 1 {
+		t.Fatalf("context %q from %d", src.ContextSnippet, src.ContextStartLine)
+	}
+	if strings.Contains(src.ContextSnippet, "s3cr3t-value-here") {
+		t.Fatalf("credential kept: %q", src.ContextSnippet)
+	}
+	if n := len([]rune(df.Sinks[0].ContextSnippet)); n > MaxDataFlowContextLen || n == 0 || strings.HasSuffix(df.Sinks[0].ContextSnippet, "x =") {
+		t.Fatalf("cut context: %d runes", n)
+	}
+	if s := df.Sinks[1]; s.ContextSnippet != "" || s.ContextStartLine != 0 {
+		t.Fatalf("context without a valid start line kept: %+v", s)
+	}
+}

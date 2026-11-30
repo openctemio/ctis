@@ -97,7 +97,13 @@ type sgTraceLoc struct {
 	Path    string
 	Line    int
 	Col     int
+	EndLine int
+	EndCol  int
 	Content string
+}
+
+func (l sgLoc) trace(content string) sgTraceLoc {
+	return sgTraceLoc{Path: l.Path, Line: l.Start.Line, Col: l.Start.Col, EndLine: l.End.Line, EndCol: l.End.Col, Content: content}
 }
 
 func (t *sgTrace) UnmarshalJSON(b []byte) error {
@@ -118,6 +124,7 @@ func (t *sgTrace) UnmarshalJSON(b []byte) error {
 type sgLoc struct {
 	Path  string `json:"path"`
 	Start sgPos  `json:"start"`
+	End   sgPos  `json:"end"`
 }
 
 // sgTraceLocs reads one part of a trace in either form; anything else is
@@ -134,7 +141,7 @@ func sgTraceLocs(raw json.RawMessage) []sgTraceLoc {
 	if json.Unmarshal(raw, &objs) == nil {
 		out := make([]sgTraceLoc, 0, len(objs))
 		for _, o := range objs {
-			out = append(out, sgTraceLoc{o.Location.Path, o.Location.Start.Line, o.Location.Start.Col, o.Content})
+			out = append(out, o.Location.trace(o.Content))
 		}
 		return out
 	}
@@ -156,7 +163,7 @@ func sgTraceLocs(raw json.RawMessage) []sgTraceLoc {
 		return nil
 	}
 	_ = json.Unmarshal(pair[1], &content)
-	return []sgTraceLoc{{loc.Path, loc.Start.Line, loc.Start.Col, content}}
+	return []sgTraceLoc{loc.trace(content)}
 }
 
 // sgPlaceholder is what semgrep writes in fingerprint and lines when the
@@ -338,7 +345,13 @@ func sgDataFlow(t *sgTrace) *ctis.DataFlow {
 			if idx >= ctis.MaxDataFlowSteps {
 				return
 			}
-			*dst = append(*dst, ctis.DataFlowLocation{Path: l.Path, Line: l.Line, Column: l.Col, Content: l.Content, Index: idx, Type: typ})
+			// The span of the step: semgrep columns are 1-based, the end
+			// column one past the last character (as in SARIF).
+			step := ctis.DataFlowLocation{Path: l.Path, Line: l.Line, Column: l.Col, Content: l.Content, Index: idx, Type: typ}
+			if l.EndLine >= l.Line && l.EndLine > 0 {
+				step.EndLine, step.EndColumn = l.EndLine, l.EndCol
+			}
+			*dst = append(*dst, step)
 			idx++
 		}
 	}
