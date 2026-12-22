@@ -183,6 +183,178 @@
         "pattern": "^[^\\u0000-\\u001f]+$"
       },
       "description": "On metadata from a CI scan: the path patterns of the repository's scanner ignore file (plain relative patterns, never opened). OpenCTEM turns them into pending suppression requests on verified default-branch runs; they never suppress anything by themselves."
+    },
+    "source_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "part",
+        "parts"
+      ],
+      "description": "On a report: one part of what a scanner is configured to scan, as the producer read it. It describes the source's configuration: it is never an authorization to scan and never proof that an address was scanned. The receiver applies the scope only when it holds every part; an object of a kind with a gap, or an entry of an incomplete object, that is absent is unknown, not gone.",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "const": 1
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "This part, from 1 to parts."
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "objects": {
+          "type": "array",
+          "maxItems": 2000,
+          "description": "An object whose entries do not fit in one part is repeated, with the same kind and id, in later parts.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scan",
+                  "asset_list",
+                  "repository",
+                  "scan_zone"
+                ],
+                "description": "scan: a scan definition, its entries are targets; asset_list: addresses or names scans refer to; repository: the addresses it accepts, not which are scanned; scan_zone: the addresses a scanner may reach."
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+                "description": "Id in the source, unique within the kind."
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 255
+              },
+              "type": {
+                "type": "string",
+                "maxLength": 64,
+                "description": "The source's own word (static, dynamic)."
+              },
+              "ranges": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "pattern": "^[0-9A-Fa-f:.]+(/[0-9]{1,3}|-[0-9A-Fa-f:.]+)?$"
+                },
+                "description": "An address, a CIDR block or first-last."
+              },
+              "names": {
+                "type": "array",
+                "maxItems": 5000,
+                "items": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$"
+                },
+                "description": "DNS names, lowercase, no wildcard."
+              },
+              "definition": {
+                "type": "string",
+                "maxLength": 4096,
+                "description": "The rule text of a computed list."
+              },
+              "asset_list_ids": {
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                }
+              },
+              "policy_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "repository_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "zone_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "schedule": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "last_run_at": {
+                "type": "string",
+                "format": "date-time",
+                "maxLength": 64
+              },
+              "incomplete": {
+                "type": "boolean",
+                "description": "Entries of this object are missing."
+              }
+            }
+          }
+        },
+        "gaps": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "The kinds the producer could not read completely.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scan",
+                  "asset_list",
+                  "repository",
+                  "scan_zone"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "forbidden",
+                  "failed",
+                  "unsupported",
+                  "truncated"
+                ],
+                "description": "forbidden: the source refused the credentials; failed: reading failed; unsupported: the source's version does not offer it; truncated: count objects were left out."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
