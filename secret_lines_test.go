@@ -220,3 +220,87 @@ func FuzzSecretLines(f *testing.F) {
 		}
 	})
 }
+
+// Each form was shown before the measurement on the families.
+func TestSecretLines_FormsOfTheFamilies(t *testing.T) {
+	word := "Tr0ub4dor" // a password no rule knows by its look
+	npm := "npm_" + "9fK2xLq7RzT4mWv8Np3Yb6HcQ1sD5gJ0aBcD"
+	for _, c := range []struct{ name, in, want string }{
+		{"SSH2 key in a YAML block", "port: 1\ntls_key: |\n  ---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\n  P2/56wAAAUwAAAA3\n  ---- END SSH2 ENCRYPTED PRIVATE KEY ----\nmode: fast",
+			"port: 1\ntls_key: |\n  ---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\n[hidden, 1 lines]\n  ---- END SSH2 ENCRYPTED PRIVATE KEY ----\nmode: fast"},
+		{"percent-encoded token", "https://api.example.com/items?id=endr%2Befmbuc7gk-hqbkvs&page=2", "https://api.example.com/items?id=********&page=2"},
+		{"percent-encoded words", "https://api.example.com/items?id=first%20name%2Flast&page=2", "https://api.example.com/items?id=first%20name%2Flast&page=2"},
+		{"prefix no other name has", "settings.value = \"$aact_prod_" + "hbuztfidqraikx-iqtq_\"", "settings.value = \"$aact_prod_********\""},
+		{"YAML block", "password: |\n  " + word + "\nport: 1", "password: |\n  ********\nport: 1"},
+		{"YAML list", "password:\n  - " + word + "\nport: 1", "password:\n  - ********\nport: 1"},
+		{"YAML map below a name", "credentials:\n  user: app\n  port: 1", "credentials:\n  user: app\n  port: 1"},
+		{"YAML name and value", "- name: DB_PASSWORD\n  value: " + word + "\n- name: MODE\n  value: fast", "- name: DB_PASSWORD\n  value: ********\n- name: MODE\n  value: fast"},
+		{"JSON on the next line", "\"password\":\n  \"" + word + "\",\n\"port\": 1", "\"password\":\n  \"********\",\n\"port\": 1"},
+		{"XML on its own line", "<password>\n  " + word + "\n</password>", "<password>\n  ********\n</password>"},
+		{"XML property", "<name>db.password</name>\n<value>" + word + "</value>", "<name>db.password</name>\n<value>********</value>"},
+		{"Terraform", "variable \"db_password\" {\n  type = string\n  default = \"" + word + "\"\n}", "variable \"db_password\" {\n  type = string\n  default = \"********\"\n}"},
+		{"line continued", "PASSWORD=Tr0ub\\\n4dor\nPORT=1", "PASSWORD=********\\\n********\nPORT=1"},
+		{"line continued, first part reads as a word", "PASSWORD=on\\\ns37\nPORT=1", "PASSWORD=********\\\n********\nPORT=1"},
+		{"line continued, first part reads as a path", "API_KEY=2wo7OVe/51bASJvN/+q0bjb4gMbM/3l4vdkYMT4cpW\\\nSmBlaxc63x\nPORT=1", "API_KEY=********\\\n********\nPORT=1"},
+		{"line continued, a key of a service", "ZOHO_ZAPI_KEY=1003.fdfe0f4cccebc\\\n5acaddb926de66d71ae\nPORT=1", "ZOHO_ZAPI_KEY=********\\\n********\nPORT=1"},
+		{"value like an option", "tool --api-token -mrh_1patfnoayckzwjq --yes", "tool --api-token ******** --yes"},
+		{"option after an option", "tool --token -v --yes", "tool --token -v --yes"},
+		{"token in two parts", "tool --access-token 2016725214286992|bhioilbptd186rtx-krcj --yes", "tool --access-token ********|******** --yes"},
+		{"value ends like a name", "api_key = apk_q6BbM169S6a/iynVOzJshCMZPrG0uAz6/PW=\nport = 1", "api_key = ********\nport = 1"},
+		{"command continued", "tool --token " + word + " \\\n  --yes", "tool --token ******** \\\n  --yes"},
+		{"two strings", `password = "Tr0ub" + "4dor" // main`, `password = "********" + "********" // main`},
+		{"two strings, two lines", "password = \"Tr0ub\" +\n  \"4dor\"\nport = 1", "password = \"********\" +\n  \"********\"\nport = 1"},
+		{"setter", `config.set("db_password", "` + word + `", 5)`, `config.set("db_password", "********", 5)`},
+		{"default", `password = os.environ.get("PASSWORD", "` + word + `")`, `password = os.environ.get("PASSWORD", "********")`},
+		{"compare", `if password == "` + word + `" {`, `if password == "********" {`},
+		{"string in a string", `body: "{\"password\":\"` + word + `\",\"id\":1}"`, `body: "{\"password\":\"********\",\"id\":1}"`},
+		{"SQL", "ALTER USER app IDENTIFIED BY '" + word + "';", "ALTER USER app IDENTIFIED BY '********';"},
+		{"netrc", "machine git.example.com login app password " + word, "machine git.example.com login app password ********"},
+		{"pgpass", "db.example.com:5432:app:app:" + word, "db.example.com:5432:app:app:********"},
+		{"curl", "curl -u 'app:" + word + "' https://api.example.com", "curl -u 'app:********' https://api.example.com"},
+		{"sshpass", "sshpass -p " + word + " ssh app@example.com", "sshpass -p ******** ssh app@example.com"},
+		{"mysql", "mysql -u app -p" + word + " shop", "mysql -u app -p******** shop"},
+		{"stdin", "echo " + word + " | docker login -u app --password-stdin", "echo ******** | docker login -u app --password-stdin"},
+		{"tcp()", `dsn := "app:` + word + `@tcp(db.example.com:3306)/app"`, `dsn := "app:********@tcp(db.example.com:3306)/app"`},
+		{"cookie", "Cookie: lang=en; sessionid=" + word + "; theme=dark", "Cookie: lang=en; sessionid=********; theme=dark"},
+		{"name in one word", "SMTPPASS=" + word, "SMTPPASS=********"},
+		{"password like a path", "DB_PASSWORD=/copper/forest/639", "DB_PASSWORD=********"},
+		{"path of a password", "DB_PASSWORD=/run/secrets/db", "DB_PASSWORD=/run/secrets/db"},
+		{"sentence", "# the password is " + word, "# the password is ********"},
+		{"token without a name", `client = connect("` + npm + `")`, `client = connect("npm_********")`},
+		{"token in base64", "data: " + base64.StdEncoding.EncodeToString([]byte(npm)), "data: ********"},
+		{"names that look like tokens", "npm_config_cache = 1\nel = document.getMySqlBuilder()", "npm_config_cache = 1\nel = document.getMySqlBuilder()"},
+		{"template", `name: {{ include "tpl" (dict "value" .Values.app.extraSecret "context" $) }}`, `name: {{ include "tpl" (dict "value" .Values.app.extraSecret "context" $) }}`},
+		{"PuTTY key", "Private-Lines: 2\nAAAAB3NzaC1yc2E\nAAAADAQABAAAB\nPrivate-MAC: 00aa11bb", "Private-Lines: 2\n********\n********\nPrivate-MAC: ********"},
+		{"Kubernetes Secret", "kind: Secret\nmetadata:\n  name: app\ndata:\n  uri: aGVsbG8\ntype: Opaque", "kind: Secret\nmetadata:\n  name: app\ndata:\n  uri: ********\ntype: Opaque"},
+		{"Kubernetes ConfigMap", "kind: ConfigMap\ndata:\n  mode: fast", "kind: ConfigMap\ndata:\n  mode: fast"},
+		{"base64 with an ending", "  motto: aGVsbG8xMg==", "  motto: ********"},
+		{"any key", `encryptor_key = "QWERTYUIOP12ASDFGHJK"`, `encryptor_key = "********"`},
+		{"login", `client.login("app", "sunshine")`, `client.login("app", "********")`},
+		{"case label", "case token:\n  return next()", "case token:\n  return next()"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := SecretLines(c.in)
+			if got != c.want {
+				t.Fatalf("got  %q\nwant %q", got, c.want)
+			}
+			if again := SecretLines(got); again != got {
+				t.Fatalf("a second pass changed it: %q", again)
+			}
+		})
+	}
+}
+
+// A secret somebody reported is hidden also where a rule cannot know it.
+func TestSecretLines_KnownInOtherForms(t *testing.T) {
+	secret := "Harbour&Lantern<4471"
+	for _, in := range []string{
+		`x="Harbour&amp;Lantern&lt;4471"`,
+		"x = \"Harbour&Lan\" + \"tern<4471\"",
+		"x = \"Harbour&Lan\" +\n  \"tern<4471\"",
+		"x=Harbour&Lan\\\ntern<4471",
+		fmt.Sprintf("x: %x", secret),
+	} {
+		noPart(t, SecretLines(in, secret), "Harbour&", "Lantern<4471", "4c616e7465726e", "tern<4471", "amp;Lantern")
+	}
+}

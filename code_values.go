@@ -10,26 +10,29 @@ import (
 // quoted ones. The value goes; the name, the separator, the quotes and a
 // comment after it stay.
 
-const codeNameRE = `[A-Za-z_][A-Za-z0-9_.\-]*`
+const codeNameRE = `[A-Za-z0-9_][A-Za-z0-9_.\-]*`
 
 var (
 	// credentialName: the name ends in a word for a credential, so
 	// "password_min_length" and "secretName" are none.
-	credentialName = regexp.MustCompile(`(?i)(?:^|[._\-])(?:pass|passwd|password|passphrase|pwd|secret|token|credentials?|` +
-		`(?:api|access|secret|private|auth|account|shared|master|signing|encryption|encrypt|app|jwt|hmac)[._\-]?key|apikey)(?:[_\-]?[0-9]{1,2})?$`)
+	credentialName = regexp.MustCompile(`(?i)(?:(?:^|[._\-])(?:pass|pwd|pw|passcode|secret|token|pat|senha|mat[._\-]?khau|mot[._\-]?de[._\-]?passe|credentials?|mnemonic|connection[._\-]?string|seed[._\-]?phrase|recovery[._\-]?phrase|secret[._\-]?key[._\-]?base|` +
+		`(?:api|access|secret|private|auth|account|shared|master|signing|encryption|encrypt|app|jwt|hmac|service|admin|session|deploy|license|consumer|webhook|application|enc|sdk|unlock|insert|root|admin[._\-]?api|write)[._\-]?(?:v[0-9][._\-]?)?key|(?:client|private|tls)[._\-]?key[._\-]?data)|^_auth|` +
+		`(?:passwd|password|passphrase|passwort|kennwort|contrasen[ay]a?|apikey|secretkey|accesskey)|[a-z0-9](?:pwd|secret|token))(?:[_\-]?[0-9]{1,2})?$`)
+	// gluedPass is a name in capitals without a sign before PASS.
+	gluedPass = regexp.MustCompile(`^[A-Z0-9_]*(?:DB|SMTP|SQL|PG|FTP|SSH|USER|ADMIN|ROOT|MAIL|REDIS|MONGO|RABBIT|LDAP|APP|API|MQ|SVC|PROXY|BASIC|DOCKER)PASS$`)
 	// existingSecret names a secret object, not its value.
 	existingSecret = regexp.MustCompile(`(?i)existing[_\-.]?secret`)
 	camelBorder    = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 
 	// valueAssignment is a line `name = value` or `name: value`, with what may
 	// stand before the name (comment sign, list dash, export).
-	valueAssignment = regexp.MustCompile(`^(\s*(?:[#;]+|//+)?\s*(?:-\s+)?(?:(?:export|set|setx|ENV|ARG|declare\s+-x|local|readonly)\s+)?["']?(?:\$env:)?)(` +
+	valueAssignment = regexp.MustCompile(`^(\s*(?:[-+]?(?:[#;]+|//+)?)\s*(?:-\s+)?(?:(?:export|set|setx|ENV|ARG|declare\s+-x|local|readonly)\s+)?["']?(?:\$env:)?)(` +
 		codeNameRE + `)(["']?\s*(?::=|[:=])\s*)(\S.*)$`)
 	// valueInline is `name=value` inside a line, valueOption a command's
 	// `--name value`, valueFlow a pair of a YAML flow map, valueElement an XML
 	// element, valueBeside a name and its value side by side, valueDocker the
 	// old form of ENV.
-	valueInline  = regexp.MustCompile("(^|[\\s;&?\"'`(,{|])((?:--?)?" + codeNameRE + ")=([^\\s\"'`;&,)}|<>]+)")
+	valueInline  = regexp.MustCompile("(^|[\\s;&?\"'`(,{|:])((?:--?)?" + codeNameRE + ")=([^\\s\"'`;&,)}<>]+)")
 	valueOption  = regexp.MustCompile("(^|\\s)(--?" + codeNameRE + ")(\\s+)([^\\s\"'`;&|<>\\-][^\\s\"'`;&|<>]*)")
 	valueFlow    = regexp.MustCompile("([{,]\\s*[\"']?)(" + codeNameRE + ")([\"']?\\s*:\\s+)([^\\s\"',{}\\[\\]]+)")
 	valueElement = regexp.MustCompile("(<)(" + codeNameRE + ")((?:\\s[^<>]*)?>)([^<>]+)</")
@@ -54,7 +57,12 @@ var (
 	valueDigits   = regexp.MustCompile(`^[0-9]{1,3}$`)
 	valueScheme   = regexp.MustCompile(`^(?i:bearer|basic|token)\s+`)
 	valueCall     = regexp.MustCompile(`^(?:new\s+|await\s+)?[A-Za-z_$][A-Za-z0-9_$.:>\-]*\(`)
-	valueCode     = regexp.MustCompile("^(?:\\$[A-Za-z_]|@[A-Za-z]|[(`>~])")
+	valueCode     = regexp.MustCompile("^(?:\\$[A-Za-z_]+[0-9]{0,2}(?:$|[^A-Za-z0-9_])|@[A-Za-z_]+(?:$|[.(\\s])|\\((?:$|\\s|[^)]*\\))|>(?:$|[\\s=])|~(?:$|/)|`)")
+	// A password may look like a path or an annotation. Only these are read
+	// as one.
+	atWord       = regexp.MustCompile(`^@[A-Za-z]+$`)
+	passwordName = regexp.MustCompile(`(?i)(?:pass|passwd|password|passphrase|passcode|passwort|kennwort|senha|khau|pwd|pw)[0-9_\-]*$`)
+	usualPath    = regexp.MustCompile(`^(?:\.{1,2}/|~/|[A-Za-z]:\\|/(?:run|etc|var|opt|home|usr|tmp|srv|mnt|root|app|data|secrets?|vault|config|certs?|keys?)/)`)
 )
 
 // noValue are the words that say "a value goes here" or "none".
@@ -72,17 +80,17 @@ func isCredentialName(name string) bool {
 	if len(name) > 128 || existingSecret.MatchString(name) {
 		return false
 	}
-	return credentialName.MatchString(camelBorder.ReplaceAllString(name, "${1}_${2}"))
+	return gluedPass.MatchString(name) || credentialName.MatchString(camelBorder.ReplaceAllString(name, "${1}_${2}"))
 }
 
 // maskNamedValues hides the values of credential names in one line.
 func maskNamedValues(line string) string {
 	if m := valueAssignment.FindStringSubmatch(line); m != nil && isCredentialName(m[2]) {
-		if masked, ok := maskAssigned(line, m[3], m[4]); ok {
+		if masked, ok := maskAssigned(line, m[2], m[3], m[4]); ok {
 			return m[1] + m[2] + m[3] + masked
 		}
 	}
-	if d := valueDocker.FindStringSubmatch(line); d != nil && isCredentialName(d[2]) && !harmlessValue(d[4]) {
+	if d := valueDocker.FindStringSubmatch(line); d != nil && isCredentialName(d[2]) && !harmlessFor(d[2], d[4]) {
 		return d[1] + d[2] + d[3] + hiddenValue
 	}
 	for _, f := range []struct {
@@ -97,7 +105,7 @@ func maskNamedValues(line string) string {
 // maskAssigned masks the value of a line that assigns a credential. ok is
 // false when the line is not such an assignment after all, and the forms
 // inside a line are tried.
-func maskAssigned(line, sep, value string) (masked string, ok bool) {
+func maskAssigned(line, name, sep, value string) (masked string, ok bool) {
 	if value[0] == '{' || value[0] == '[' || blockScalar.MatchString(value) {
 		return "", false
 	}
@@ -114,11 +122,14 @@ func maskAssigned(line, sep, value string) (masked string, ok bool) {
 	if w := strings.Fields(value); !quoted && len(w) > 1 && isHiddenValue(w[0]) {
 		return "", false // hidden before; the rest of the line has its own names
 	}
+	if !quoted && !strings.ContainsAny(value, " \t$") && touchesEnd.MatchString(value) && !isHiddenValue(strings.TrimSuffix(value, "\\")) {
+		return hiddenValue + "\\", true // cut in two, so its look says nothing
+	}
 	value, rest := cutValue(value)
 	if quoted {
 		q := value[:1]
 		inner, closed := strings.CutSuffix(value[1:], q)
-		if harmlessValue(inner) {
+		if harmlessFor(name, inner) {
 			return value + rest, true
 		}
 		if closed {
@@ -127,7 +138,7 @@ func maskAssigned(line, sep, value string) (masked string, ok bool) {
 		return q + hiddenValue + rest, true
 	}
 	bare := strings.TrimRight(value, `,;"'`)
-	if harmlessValue(bare) {
+	if harmlessFor(name, bare) {
 		return value + rest, true
 	}
 	return hiddenValue + value[len(bare):] + rest, true
@@ -164,7 +175,7 @@ func replaceNamedValue(re *regexp.Regexp, line string, value int) string {
 		if line[from] == '"' || line[from] == '\'' {
 			from++ // the quote stays
 		}
-		if !isCredentialName(line[m[4]:m[5]]) || harmlessValue(line[from:to]) {
+		if !isCredentialName(line[m[4]:m[5]]) || harmlessFor(line[m[4]:m[5]], line[from:to]) {
 			continue
 		}
 		b.WriteString(line[last:from])
@@ -172,6 +183,18 @@ func replaceNamedValue(re *regexp.Regexp, line string, value int) string {
 		last = to
 	}
 	return b.String() + line[last:]
+}
+
+// harmlessFor is harmlessValue for the value of a name.
+func harmlessFor(name, v string) bool {
+	c := strings.Trim(strings.TrimSpace(v), "\\\"'`,;")
+	if !harmlessValue(v) || strings.HasPrefix(c, "$") && publicPrefix(c) != "" {
+		return false
+	}
+	if !passwordName.MatchString(name) {
+		return true
+	}
+	return !valueVersion.MatchString(c) && !atWord.MatchString(c) && (!valueFilePath.MatchString(c) || usualPath.MatchString(c) || valueFileName.MatchString(c))
 }
 
 // harmlessValue reports a value that holds no secret: none at all, one hidden
@@ -184,11 +207,12 @@ func harmlessValue(v string) bool {
 		return true
 	case strings.HasPrefix(c, "=="), strings.HasPrefix(c, "!="), strings.HasPrefix(c, "=>"):
 		return true
-	case strings.HasPrefix(c, "-----BEGIN "), strings.HasPrefix(c, "-----END "):
+	case strings.HasPrefix(c, "-----BEGIN "), strings.HasPrefix(c, "-----END "),
+		strings.HasPrefix(c, "---- BEGIN SSH2 "), strings.HasPrefix(c, "---- END SSH2 "):
 		return true // the reader of keys has seen it
 	case noValue[strings.TrimRight(strings.ToLower(c), ".")], blockScalar.MatchString(c), valueVersion.MatchString(c), valueDigits.MatchString(c):
 		return true
-	case valueReference.MatchString(valueScheme.ReplaceAllString(c, "")), valueFilePath.MatchString(c), valueFileName.MatchString(c):
+	case valueReference.MatchString(valueScheme.ReplaceAllString(c, "")), valueFilePath.MatchString(c) && !unreadable(c), valueFileName.MatchString(c):
 		return true
 	}
 	return valueCall.MatchString(c) || valueCode.MatchString(c) || valueMember.MatchString(c) && isCredentialName(c)

@@ -2,6 +2,7 @@ package ctis
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -33,38 +34,54 @@ const (
 	maxHiddenLines = 999999
 )
 
-// publicPrefixes are the first characters that only name the kind of a token.
-var publicPrefixes = []string{"AKIA", "ASIA", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-",
-	"xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-", "sk_live_", "rk_live_", "AIza"}
+// publicPrefix is the start of a value that only names its kind, or "".
+func publicPrefix(v string) string {
+	if v == "" {
+		return ""
+	}
+	for _, p := range prefixesByStart[v[0]] {
+		if strings.HasPrefix(v, p) {
+			return p
+		}
+	}
+	for _, p := range []string{"AKIA", "ASIA"} {
+		if strings.HasPrefix(v, p) {
+			return p
+		}
+	}
+	return ""
+}
 
 var (
 	keyLabel  = `(?:(?:RSA|DSA|EC|OPENSSH|ENCRYPTED) )?PRIVATE KEY|PGP PRIVATE KEY BLOCK`
-	keyBegin  = regexp.MustCompile(`-----BEGIN (?:` + keyLabel + `)-----`)
-	keyEnd    = regexp.MustCompile(`-----END (?:` + keyLabel + `)-----`)
+	ssh2Label = `SSH2 (?:ENCRYPTED )?PRIVATE KEY ----`
+	keyBegin  = regexp.MustCompile(`-----BEGIN (?:` + keyLabel + `)-----|---- BEGIN ` + ssh2Label)
+	keyEnd    = regexp.MustCompile(`-----END (?:` + keyLabel + `)-----|---- END ` + ssh2Label)
 	oddBegin  = regexp.MustCompile(`(?i)-----BEGIN .*PRIVATE KEY`)
 	keyHidden = regexp.MustCompile(`^\[hidden, ([0-9]{1,6}) lines\]$`)
 	// keyTrim is what may stand beside a marker or a line of a key in a string
 	// literal or a comment.
 	keyTrim = " \t\\nr\"'`+,;#*|>"
 
-	hiddenForm = regexp.MustCompile(`^(?:[*•]{3,}|(?i:\[?redacted\]?)|[^\s*•]{4}\*{3,}|(?:github_pat_|xox[baprs]-|glpat-|sk_live_|rk_live_)\*{3,})$`)
-	urlPass    = regexp.MustCompile("([a-zA-Z][a-zA-Z0-9+.\\-]*://[^\\s:/@\"'`]*:)([^\\s/\"'`]+)(@)")
+	hiddenForm = regexp.MustCompile(`^(?:[*•]{3,}|(?i:\[?redacted\]?)|[^\s*•]{4}\*{3,})$`)
+	urlPass    = regexp.MustCompile("([a-zA-Z][a-zA-Z0-9+.\\-]*://[^\\s:/@\"'`]*:)([^\\s\"'`]+)(@)")
+	urlPort    = regexp.MustCompile(`^[0-9]{1,5}/`)
 	authHeader = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?(?:bearer|basic|token|digest)\s+)([^\s"'` + "`" + `,;]+)`)
 	bearer     = regexp.MustCompile(`(\b[Bb]earer\s+)([A-Za-z0-9_\-.=+/~]{16,})`)
 
-	lookWord   = regexp.MustCompile(`[A-Za-z0-9+/=_\-]{16,}`)
+	lookWord   = regexp.MustCompile(`[A-Za-z0-9+/=_\-]{14,}`)
 	base64Line = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
 )
 
 // isHiddenValue reports a value that is a mask and nothing else.
-func isHiddenValue(v string) bool { return hiddenForm.MatchString(v) }
+func isHiddenValue(v string) bool {
+	return hiddenForm.MatchString(v) || strings.HasSuffix(v, "***") && hiddenForm.MatchString(strings.TrimPrefix(v, publicPrefix(v)))
+}
 
 // hideValue is the mask of one value: only a public prefix stays.
 func hideValue(v string) string {
-	for _, p := range publicPrefixes {
-		if strings.HasPrefix(v, p) && len(v) >= len(p)+12 {
-			return p + hiddenValue
-		}
+	if p := publicPrefix(v); len(v) >= len(p)+12 {
+		return p + hiddenValue
 	}
 	return hiddenValue
 }
@@ -82,9 +99,12 @@ func hideValue(v string) string {
 //     be a secret becomes HiddenLine.
 //
 // Applying it again changes nothing, and what looks like a mask protects
-// nothing but itself, so a receiver can call it on what a producer sent. A
-// plain word without a name that nobody reported cannot be told from text
-// and stays.
+// nothing but itself, so a receiver can call it on what a producer sent.
+//
+// A secret passed in is never shown. One that nobody reported can be, when
+// nothing tells it from text: a plain word or a short token without a name
+// and without a public prefix, a plain word in a sentence, and a password
+// that reads as a variable ("$summer").
 func SecretLines(text string, secrets ...string) string {
 	if text == "" {
 		return ""
@@ -93,7 +113,7 @@ func SecretLines(text string, secrets ...string) string {
 	// Taking a hidden character out can show a marker of a key, so the text is
 	// read until nothing changes.
 	for pass := 0; pass <= maxLinePasses; pass++ {
-		next := secretLinesOnce(text, needles)
+		next := secretLinesOnce(hideSplit(text, secrets), needles)
 		if next == text {
 			return text
 		}
@@ -105,16 +125,19 @@ func SecretLines(text string, secrets ...string) string {
 func secretLinesOnce(text string, needles []needle) string {
 	in := strings.Split(hideKeys(text), "\n")
 	afterBase64 := false
+	var before nextLines
 	for i, raw := range in {
 		line, cr := strings.CutSuffix(raw, "\r")
 		bare := strings.Trim(line, keyTrim)
 		encoded := base64Line.MatchString(bare)
 		tail := afterBase64 && encoded // the short last line of a block
 		afterBase64 = encoded && (len(bare) >= 40 || tail)
-		if tail {
+		if tail && before.lines == 0 {
 			line = HiddenLine
 		} else {
-			line = secretLine(line, needles)
+			was := line
+			line = secretLine(before.read(line), needles)
+			before.see(was, line)
 		}
 		if cr {
 			line += "\r"
@@ -126,7 +149,7 @@ func secretLinesOnce(text string, needles []needle) string {
 
 // hideKeys hides the bodies of private keys.
 func hideKeys(text string) string {
-	if !strings.Contains(text, "-----") {
+	if !strings.Contains(text, "----") {
 		return text
 	}
 	in := strings.Split(text, "\n")
@@ -176,7 +199,7 @@ func hideKeys(text string) string {
 			continue
 		}
 		flush(body)
-		body, inKey = nil, false
+		body = nil
 		var rest string
 		rest, inKey = keyStarts(line[end[1]:])
 		out = append(out, beforeEnd(line[:end[0]])+line[end[0]:end[1]]+rest)
@@ -272,6 +295,7 @@ func hideOnce(line string, needles []needle) string {
 	}
 	// A look at the words first: most lines hold none of them, and the
 	// patterns are slow. "ſ" counts as an s where case is ignored.
+	line = hideEncoded(hideTokens(line))
 	lower := strings.ReplaceAll(strings.ToLower(line), "ſ", "s")
 	named, address := containsAny(lower, credentialHints), strings.Contains(lower, "://")
 	if address {
@@ -282,16 +306,20 @@ func hideOnce(line string, needles []needle) string {
 		line = replaceSecond(bearer, line, hideValue)
 	}
 	if named || address || containsAny(lower, tokenHints) {
-		line = redactCodeValues(line, hideValue, isHiddenValue)
+		line = redactCodeValues(line, hideValue, func(v string) bool { return isHiddenValue(v) || strings.HasPrefix(v, "$(") })
 	}
 	if named {
 		line = maskNamedValues(line)
+	}
+	line = hideLineForms(line, lower)
+	if strings.Contains(line, hiddenValue) {
+		line = hideJoined(line)
 	}
 	return line
 }
 
 var (
-	credentialHints = []string{"pass", "pwd", "secret", "token", "credential", "key"}
+	credentialHints = []string{"pass", "pwd", "secret", "token", "credential", "key", "mnemonic", "phrase", "_pat", "-pat", "_auth", "connection", "pw", "kennwort", "contrase", "senha", "khau"}
 	tokenHints      = []string{"akia", "asia", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "xox", "sk_live_", "rk_live_", "aiza", "eyj"}
 )
 
@@ -304,7 +332,7 @@ func containsAny(s string, words []string) bool {
 func replaceSecond(re *regexp.Regexp, line string, mask func(string) string) string {
 	return re.ReplaceAllStringFunc(line, func(m string) string {
 		g := re.FindStringSubmatch(m)
-		if isHiddenValue(g[2]) || valueReference.MatchString(g[2]) {
+		if isHiddenValue(g[2]) || valueReference.MatchString(g[2]) || re == urlPass && urlPort.MatchString(g[2]) {
 			return m
 		}
 		return g[1] + mask(g[2]) + strings.TrimPrefix(m, g[1]+g[2])
@@ -314,14 +342,14 @@ func replaceSecond(re *regexp.Regexp, line string, mask func(string) string) str
 // couldHoldSecret reports a word that looks random.
 func couldHoldSecret(line string) bool {
 	for _, w := range lookWord.FindAllString(line, -1) {
-		if strings.HasPrefix(w, "-----") && strings.Trim(w, "-") == "BEGIN" {
+		if strings.HasPrefix(w, "-----") && strings.Trim(w, "-") == "BEGIN" || strings.Trim(w, w[:1]) == "" {
 			continue
 		}
 		if len(w) >= 40 && !strings.ContainsAny(w, "_-") && !readable(w) {
 			return true
 		}
 		for _, part := range strings.Split(w, "/") {
-			if len(part) >= 16 && random(part) {
+			if len(part) >= 14 && random(part) {
 				return true
 			}
 		}
@@ -354,7 +382,7 @@ func readable(w string) bool {
 // random reports letters and digits, or upper and lower case, that change
 // more often than in a name.
 func random(w string) bool {
-	digitChanges, caseChanges, upper, letters := 0, 0, 0, 0
+	digitChanges, caseChanges, upper, letters, pairs := 0, 0, 0, 0, 0
 	kind := func(c byte) int {
 		switch {
 		case c >= '0' && c <= '9':
@@ -377,7 +405,11 @@ func random(w string) bool {
 		if i == 0 {
 			continue
 		}
-		switch p := kind(w[i-1]); {
+		p := kind(w[i-1])
+		if p != 0 && k != 0 {
+			pairs++
+		}
+		switch {
 		case p == 0 || k == 0 || p == k:
 		case p == 1 || k == 1:
 			digitChanges++
@@ -385,7 +417,44 @@ func random(w string) bool {
 			caseChanges++
 		}
 	}
-	return digitChanges >= 4 || letters >= 20 && 10*caseChanges >= 4*letters && 10*upper >= 3*letters
+	return digitChanges >= 4 && len(w) >= 16 || pairs >= 13 && 10*(digitChanges+caseChanges) >= 3*pairs && !words(w) || letters >= 20 && 10*caseChanges >= 4*letters && 10*upper >= 3*letters
+}
+
+// words reports a word made of parts that can be read, as names are:
+// "getMySqlBuilder" is get, My, Sql and Builder. Random letters give parts of
+// one or two letters, and longer ones without a vowel.
+func words(w string) bool {
+	parts, odd := 0, 0
+	for i := 0; i < len(w); {
+		if !isAlnum(w[i]) {
+			i++
+			continue
+		}
+		from := i
+		vowel := false
+		is := func(lo, hi byte) bool { return i < len(w) && w[i] >= lo && w[i] <= hi }
+		next := func() {
+			vowel = vowel || strings.IndexByte("aeiouyAEIOUY", w[i]) >= 0
+			i++
+		}
+		if is('0', '9') {
+			for is('0', '9') {
+				next()
+			}
+		} else {
+			for is('A', 'Z') {
+				next()
+			}
+			for is('a', 'z') {
+				next()
+			}
+		}
+		parts++
+		if i-from <= 2 || !vowel {
+			odd++
+		}
+	}
+	return odd < 3 || 2*odd < parts
 }
 
 // needle is one form of a known secret and what is shown in its place.
@@ -410,12 +479,15 @@ func secretNeedles(secrets []string) []needle {
 			continue
 		}
 		for _, line := range strings.Split(strings.ReplaceAll(s, `\n`, "\n"), "\n") {
-			if strings.Contains(line, "-----") && (keyBegin.MatchString(line) || keyEnd.MatchString(line)) {
+			if strings.Contains(line, "----") && (keyBegin.MatchString(line) || keyEnd.MatchString(line)) {
 				continue // the reader of keys keeps these
 			}
 			add(line)
 			if raw, err := json.Marshal(strings.TrimSpace(line)); err == nil {
 				add(strings.Trim(string(raw), `"`))
+			}
+			for _, form := range escapedForms(strings.TrimSpace(line)) {
+				add(form)
 			}
 			add(url.QueryEscape(strings.TrimSpace(line)))
 			add(url.PathEscape(strings.TrimSpace(line)))
@@ -427,6 +499,8 @@ func secretNeedles(secrets []string) []needle {
 			for _, form := range base64Forms(s) {
 				add(form)
 			}
+			add(hex.EncodeToString([]byte(s)))
+			add(strings.ToUpper(hex.EncodeToString([]byte(s))))
 		}
 	}
 	out := make([]needle, 0, len(forms))

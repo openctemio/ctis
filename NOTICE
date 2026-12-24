@@ -15,3 +15,8 @@ with their notices: SARIF and CSAF (OASIS Open), CycloneDX (OWASP Foundation,
 Apache License 2.0), SPDX (The Linux Foundation and its contributors),
 OpenVEX (CC0-1.0) and OCSF (Apache License 2.0). Sources, versions and sha256
 of every copy are listed in interop/upstreams.json.
+
+testdata/secret_families.tsv lists names and shapes of secrets adapted from the
+rules of Betterleaks v1.10.1 (MIT License, Copyright (c) 2026 Zachary Rice) and
+Trivy v0.76.0 (Apache License 2.0, Aqua Security Software Ltd.). It holds no
+secret.
