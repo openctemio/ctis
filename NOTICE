@@ -17,6 +17,9 @@ OpenVEX (CC0-1.0) and OCSF (Apache License 2.0). Sources, versions and sha256
 of every copy are listed in interop/upstreams.json.
 
 testdata/secret_families.tsv lists names and shapes of secrets adapted from the
-rules of Betterleaks v1.10.1 (MIT License, Copyright (c) 2026 Zachary Rice) and
-Trivy v0.76.0 (Apache License 2.0, Aqua Security Software Ltd.). It holds no
-secret.
+rules of two scanners. It holds no secret.
+  - Betterleaks v1.10.1, Copyright (c) 2026 Zachary Rice, MIT License. The
+    copyright and permission notice is in licenses/betterleaks-MIT.txt.
+  - Trivy v0.76.0, Copyright 2019-2020 Aqua Security Software Ltd., Apache
+    License 2.0. The licence text is in LICENSE, its notice in
+    licenses/trivy-NOTICE.txt. The rules were changed: only shapes are kept.

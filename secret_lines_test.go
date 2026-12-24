@@ -221,6 +221,16 @@ func FuzzSecretLines(f *testing.F) {
 	})
 }
 
+// Text that never comes to rest is not shown.
+func TestSecretLines_LastPassHides(t *testing.T) {
+	if out, ok := settle("a", func(s string) string { return s + "a" }); ok || out != "" {
+		t.Fatalf("got %q, %v", out, ok)
+	}
+	if out, ok := settle("aaaa", func(s string) string { return strings.Replace(s, "a", "b", 1) }); !ok || out != "bbbb" {
+		t.Fatalf("got %q, %v", out, ok)
+	}
+}
+
 // Each form was shown before the measurement on the families.
 func TestSecretLines_FormsOfTheFamilies(t *testing.T) {
 	word := "Tr0ub4dor" // a password no rule knows by its look

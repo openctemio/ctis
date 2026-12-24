@@ -101,10 +101,14 @@ func hideValue(v string) string {
 // Applying it again changes nothing, and what looks like a mask protects
 // nothing but itself, so a receiver can call it on what a producer sent.
 //
-// A secret passed in is never shown. One that nobody reported can be, when
-// nothing tells it from text: a plain word or a short token without a name
-// and without a public prefix, a plain word in a sentence, and a password
-// that reads as a variable ("$summer").
+// A secret passed in is never shown. One that nobody reported may stay
+// visible when nothing tells it from text: a random value without a name and
+// without a public prefix, a plain word in a sentence, or something that
+// reads as a variable ("$summer").
+//
+// The work is bounded by the size of the text and by a number of passes, not
+// by a clock: text that still changes after the last pass is hidden, every
+// line of it.
 func SecretLines(text string, secrets ...string) string {
 	if text == "" {
 		return ""
@@ -112,14 +116,23 @@ func SecretLines(text string, secrets ...string) string {
 	needles := secretNeedles(secrets)
 	// Taking a hidden character out can show a marker of a key, so the text is
 	// read until nothing changes.
-	for pass := 0; pass <= maxLinePasses; pass++ {
-		next := secretLinesOnce(hideSplit(text, secrets), needles)
+	if out, ok := settle(text, func(t string) string { return secretLinesOnce(hideSplit(t, secrets), needles) }); ok {
+		return out
+	}
+	return strings.Repeat(HiddenLine+"\n", strings.Count(text, "\n")) + HiddenLine
+}
+
+// settle applies hide until nothing changes. ok is false when it still
+// changes after the last pass: nothing of the text may be shown then.
+func settle(text string, hide func(string) string) (out string, ok bool) {
+	for range maxLinePasses + 1 {
+		next := hide(text)
 		if next == text {
-			return text
+			return text, true
 		}
 		text = next
 	}
-	return strings.Repeat(HiddenLine+"\n", strings.Count(text, "\n")) + HiddenLine
+	return "", false
 }
 
 func secretLinesOnce(text string, needles []needle) string {
@@ -267,16 +280,9 @@ func secretLine(line string, needles []needle) string {
 		}
 		return r
 	}, line)
-	out := seen
-	for pass := 0; ; pass++ {
-		next := hideOnce(out, needles)
-		if next == out {
-			break
-		}
-		if pass == maxLinePasses {
-			return HiddenLine
-		}
-		out = next
+	out, ok := settle(seen, func(t string) string { return hideOnce(t, needles) })
+	if !ok {
+		return HiddenLine
 	}
 	switch {
 	case couldHoldSecret(out):
