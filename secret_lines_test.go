@@ -117,6 +117,55 @@ func TestSecretLines_KeyCutOrDressedUp(t *testing.T) {
 	}
 }
 
+func TestSecretLines_KeyInAComment(t *testing.T) {
+	in := "## key: |\n##   -----BEGIN RSA PRIVATE KEY-----\n##   ...\n##   -----END RSA PRIVATE KEY-----\n## b: 2"
+	want := "## key: |\n##   -----BEGIN RSA PRIVATE KEY-----\n[hidden, 1 lines]\n##   -----END RSA PRIVATE KEY-----\n## b: 2"
+	if got := SecretLines(in); got != want {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// A label nobody knows is not shown, and a second pass finds the same.
+func TestSecretLines_OddLabelIsStable(t *testing.T) {
+	in := "a: 1\n-----BEGIN my PRIVATE KEY-----\n-----END PRIVATE KEY-----\nb: 2"
+	got := SecretLines(in)
+	if got != "a: 1\n-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\nb: 2" || SecretLines(got) != got {
+		t.Fatalf("got %q, then %q", got, SecretLines(got))
+	}
+}
+
+// Two inputs the fuzzing found: a second pass changed the text.
+func TestSecretLines_FoundByFuzzing(t *testing.T) {
+	for in, want := range map[string]string{
+		"-----BEGIN PRIVATE KEY\n-----END PRIVATE KEY-----0":    "-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----0",
+		"-----BEGIN PRIVATE KEY\n-----END PRIVATE KEY-----\x00": "-----BEGIN PRIVATE KEY-----\n[hidden, 1 lines]",
+	} {
+		if got := SecretLines(in); got != want || SecretLines(got) != got {
+			t.Errorf("%q gave %q, then %q", in, got, SecretLines(got))
+		}
+	}
+}
+
+// A marker split by a character nobody sees still starts a key.
+func TestSecretLines_KeyBehindHiddenCharacter(t *testing.T) {
+	in := "a: 1\n-----BEG\u200bIN PRIVATE KEY-----\nshort body\n-----END PRIVATE KEY-----\nb: 2"
+	got := SecretLines(in)
+	if strings.Contains(got, "short body") || !strings.HasSuffix(got, "\nb: 2") || SecretLines(got) != got {
+		t.Fatalf("got %q, then %q", got, SecretLines(got))
+	}
+}
+
+func TestSecretLines_ReferencesStay(t *testing.T) {
+	for _, in := range []string{
+		"Password: opts.Password,", "client_secret = var.client_secret", "oldPassword := person.password",
+		"password: ${{ secrets.DEPLOY_TOKEN }}", "url: https://app:${DB_PASSWORD}@db.example.com/x",
+	} {
+		if got := SecretLines(in); got != in {
+			t.Errorf("got %q for %q", got, in)
+		}
+	}
+}
+
 func TestSecretLines_SplitOverLines(t *testing.T) {
 	secret := linesPass + "\n" + "Second-Part-88213"
 	got := SecretLines("p = '''"+secret+"'''\nq = 1", secret)
@@ -154,7 +203,7 @@ func TestSecretLines_FalseMarkers(t *testing.T) {
 
 func FuzzSecretLines(f *testing.F) {
 	key, _ := linesKey("PRIVATE KEY", 3)
-	for _, s := range []string{"DB_PASSWORD=%s", "a\n%s\r\nb", "-----BEGIN %s", "\"%s\\n%s\"", key + "%s"} {
+	for _, s := range []string{"DB_PASSWORD=%s", "a\n%s\r\nb", "-----BEGIN %s", "\"%s\\n%s\"", key + "%s", "a\n-----BEGIN my PRIVATE KEY\n-----END PRIVATE KEY-----%s"} {
 		f.Add(strings.ReplaceAll(s, "%s", linesPass))
 	}
 	f.Fuzz(func(t *testing.T, in string) {

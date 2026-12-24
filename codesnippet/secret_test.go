@@ -14,7 +14,7 @@ var secretValue = "Harbour-" + "Lantern-4471" // made up
 func secretReport(path string, start, end int) *ctis.Report {
 	return &ctis.Report{Findings: []ctis.Finding{{Type: ctis.FindingTypeSecret, RuleID: "generic-password",
 		Location: &ctis.FindingLocation{Path: path, StartLine: start, EndLine: end, Snippet: "DB_PASSWORD=****"},
-		Secret:   &ctis.SecretDetails{MaskedValue: "****"}}}}
+		Secret:   &ctis.SecretDetails{MaskedValue: ctis.MaskSecretMatch(secretValue)}}}}
 }
 
 // fillSecret runs Fill on one secret finding and checks that the value is
@@ -69,7 +69,9 @@ func TestFill_SecretLinesAround(t *testing.T) {
 
 func TestFill_SecretWholeFileIsAKey(t *testing.T) {
 	key := "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("Q0ZHSktMTU5PUFFSU1RVVldYWVo=\n", 3) + "-----END PRIVATE KEY-----"
-	l, state := fillSecret(t, map[string]string{"id.pem": key + "\n"}, secretReport("id.pem", 1, 5),
+	r := secretReport("id.pem", 1, 5)
+	r.Findings[0].Secret.MaskedValue = ctis.MaskSecretMatch(key)
+	l, state := fillSecret(t, map[string]string{"id.pem": key + "\n"}, r,
 		codesnippet.Options{Secrets: true, Known: []string{key}})
 	if state != ctis.SecretLinesWholeFile || l.ContextSnippet != "-----BEGIN PRIVATE KEY-----\n[hidden, 3 lines]\n-----END PRIVATE KEY-----" {
 		t.Fatalf("state %q, lines %q", state, l.ContextSnippet)
@@ -103,6 +105,29 @@ func TestFill_SecretNotRead(t *testing.T) {
 				t.Fatalf("state %q, want %q", state, c.state)
 			}
 		})
+	}
+}
+
+// Another scanner's secret on the same line, which the caller does not know,
+// is no reason to read the line.
+func TestFill_SecretOfAnotherScanner(t *testing.T) {
+	r := secretReport("app.env", 12, 12)
+	r.Findings[0].Secret.MaskedValue = "Copp********"
+	body := numbered(30, map[int]string{12: "DB_PASSWORD=" + secretValue})
+	if l, state := fillSecret(t, map[string]string{"app.env": body}, r, secretOptions()); state != ctis.SecretLinesUnreadable || l.ContextSnippet != "" {
+		t.Fatalf("state %q, lines %q", state, l.ContextSnippet)
+	}
+}
+
+// A long key does not push the lines over their limit or out of step.
+func TestFill_SecretLongKey(t *testing.T) {
+	key := "-----BEGIN PRIVATE KEY-----\n" + strings.Repeat("Q0ZHSktMTU5PUFFSU1RVVldYWVo=\n", 300) + "-----END PRIVATE KEY-----"
+	r := secretReport("app.conf", 3, 304)
+	r.Findings[0].Secret.MaskedValue = ctis.MaskSecretMatch(key)
+	l, state := fillSecret(t, map[string]string{"app.conf": "a\nb\n" + key + "\nc\n"}, r, codesnippet.Options{Secrets: true, Known: []string{key}})
+	want := "a\nb\n-----BEGIN PRIVATE KEY-----\n[hidden, 300 lines]\n-----END PRIVATE KEY-----\nc"
+	if state != ctis.SecretLinesAround || l.ContextStartLine != 1 || l.ContextSnippet != want {
+		t.Fatalf("state %q, from %d: %q", state, l.ContextStartLine, l.ContextSnippet)
 	}
 }
 

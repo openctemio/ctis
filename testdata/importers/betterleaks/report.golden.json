@@ -71,6 +71,13 @@
       },
       "source_extra": {
         "commit_message": "add config"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": true
+          }
+        }
       }
     },
     {
@@ -111,6 +118,13 @@
         "scheme": "other",
         "vuln_id": "generic-api-key",
         "raw_ref": "/1"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": false
+          }
+        }
       }
     },
     {
@@ -153,6 +167,13 @@
         "scheme": "other",
         "vuln_id": "github-pat",
         "raw_ref": "/2"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": false
+          }
+        }
       }
     },
     {
@@ -190,6 +211,13 @@
         "scheme": "other",
         "vuln_id": "stripe-api-key",
         "raw_ref": "/3"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": false
+          }
+        }
       }
     }
   ]

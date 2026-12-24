@@ -324,25 +324,32 @@ func RedactCodeSecrets(s string) string {
 		return s
 	}
 	s = reCodePrivKey.ReplaceAllString(s, "-----BEGIN PRIVATE KEY-----"+redactedSecret+"-----END PRIVATE KEY-----")
+	return redactCodeValues(s, maskSecret, isMasked)
+}
+
+// redactCodeValues masks the values of credential names, URL passwords and
+// tokens of a recognisable form with mask, except those done reports as
+// masked before and placeholders.
+func redactCodeValues(s string, mask func(string) string, done func(string) bool) string {
 	s = reCodeURLCreds.ReplaceAllStringFunc(s, func(m string) string {
 		g := reCodeURLCreds.FindStringSubmatch(m)
-		if isMasked(g[2]) || isPlaceholder(g[2]) {
+		if done(g[2]) || isPlaceholder(g[2]) {
 			return m
 		}
-		return g[1] + maskSecret(g[2]) + g[3]
+		return g[1] + mask(g[2]) + g[3]
 	})
 	s = reCodeSecretKV.ReplaceAllStringFunc(s, func(m string) string {
 		g := reCodeSecretKV.FindStringSubmatch(m)
-		if g[2] != g[4] || isMasked(g[3]) || isPlaceholder(g[3]) {
+		if g[2] != g[4] || done(g[3]) || isPlaceholder(g[3]) {
 			return m
 		}
-		return g[1] + g[2] + maskSecret(g[3]) + g[4]
+		return g[1] + g[2] + mask(g[3]) + g[4]
 	})
 	return reCodeTokens.ReplaceAllStringFunc(s, func(m string) string {
-		if isMasked(m) {
+		if done(m) {
 			return m
 		}
-		return maskSecret(m)
+		return mask(m)
 	})
 }
 
