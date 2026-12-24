@@ -80,7 +80,12 @@ func leakFinding(rec *leakRecord, tool string, key []byte) (ctis.Finding, bool) 
 	}
 	if raw != "" {
 		f.Secret.MaskedValue = ctis.MaskSecretMatch(raw)
-		f.Secret.Length = len([]rune(raw))
+		if facts := ctis.FactsOfSecret(raw); facts != nil {
+			if !facts.ShortLength { // the exact length of a short secret helps to guess it
+				f.Secret.Length = len([]rune(raw))
+			}
+			_ = f.SetSecretFacts(*facts) // made here, so within the schema
+		}
 		if m := rec.Match; m != "" {
 			f.Location.Snippet = text(maskIn(m, raw), 16<<10)
 		}

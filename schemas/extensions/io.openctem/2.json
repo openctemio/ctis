@@ -60,6 +60,42 @@
       ],
       "description": "On a compliance finding of kind not_applicable: why the check was not evaluated. error: the check could not run (its message is the finding's message); skipped: the scanner skipped it. A receiver keeps an error as its own state, never as not applicable."
     },
+    "secret_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "On a secret finding: what the producer knows about the secret without giving any of it away, and how it read the lines around it. A member is absent when it is not known. The facts are for a reader: whoever writes the scanned file controls them, so a receiver changes no severity, status, gate or grouping by them.",
+      "properties": {
+        "short_length": {
+          "type": "boolean",
+          "description": "The secret has fewer than 16 characters; its exact length is not sent."
+        },
+        "key_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Number of lines of a private key, markers included."
+        },
+        "passphrase": {
+          "type": "boolean",
+          "description": "The private key is protected by a passphrase."
+        },
+        "placeholder": {
+          "type": "boolean",
+          "description": "The value cannot be a secret (a stand-in, one repeated character) or is a published documentation example."
+        },
+        "lines": {
+          "type": "string",
+          "enum": [
+            "around",
+            "whole_file",
+            "off",
+            "not_in_files",
+            "unreadable"
+          ],
+          "description": "around: the location's context holds the lines around the secret, every secret hidden; whole_file: the file is a private key and nothing else; off: reading code is switched off for the scan; not_in_files: the scanned files do not hold the secret at the reported lines; unreadable: the lines could not be read."
+        }
+      }
+    },
     "verification_hold": {
       "type": "object",
       "additionalProperties": false,

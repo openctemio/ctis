@@ -68,6 +68,13 @@
       "source_extra": {
         "commit_link": "https://git.example.com/shop/app/blob/3f1c2a9e0b7d4c5a6e8f9012345678901234abcd/config/settings.py#L12",
         "commit_message": "add settings for the payment provider"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": false
+          }
+        }
       }
     }
   ]

@@ -70,6 +70,13 @@
         "commit_link": "https://git.example.com/team/app/blob/0123456789abcdef0123456789abcdef01234567/deploy/prod.env#L4",
         "commit_message": "add prod config with AKIA********",
         "symlink_file": "config/current.env"
+      },
+      "extensions": {
+        "io.openctem": {
+          "secret_facts": {
+            "placeholder": false
+          }
+        }
       }
     }
   ]

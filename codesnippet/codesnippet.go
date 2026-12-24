@@ -22,8 +22,12 @@
 //   - credentials in the code are masked (ctis.RedactCodeSecrets), and so is
 //     every raw secret the caller knows (Options.Known) everywhere in the
 //     finding;
-//   - a secret finding is never read: its snippet is the scanner's masked
-//     match, and the file holds the raw secret.
+//   - a secret finding is read only when the caller asks (Options.Secrets)
+//     and knows the raw secret, and only where the file holds that secret at
+//     the reported lines. Its snippet stays the scanner's masked match; the
+//     context gets the lines around it with every secret hidden
+//     (ctis.SecretLines), and the finding says what was read
+//     (ctis.SecretFacts.Lines).
 //
 // A receiver keys a SAST finding on the hash of its code. When Fill gives a
 // finding its snippet, it also sets the partial fingerprint snippetHash/v1
@@ -94,6 +98,12 @@ type Options struct {
 	// Known are raw secret values found in the same scan (a secret
 	// scanner's matches): masked everywhere in a finding Fill touched.
 	Known []string
+	// Secrets reads the lines around the secrets of Known too. A caller that
+	// scans a change it does not trust leaves it off.
+	Secrets bool
+	// SecretsOff says in each secret finding that reading code is switched
+	// off; no file is opened for it.
+	SecretsOff bool
 }
 
 func (o Options) withDefaults() Options {
@@ -135,6 +145,10 @@ type Stats struct {
 	// hold at those lines: the tool's code is kept, without context. A
 	// caller logs the count.
 	Mismatched int
+	// SecretContexts is how many secrets got the lines around them,
+	// SecretsUnread how many did not, HiddenLines how many of those lines are
+	// hidden as a whole.
+	SecretContexts, SecretsUnread, HiddenLines int
 }
 
 // Fill reads the code of every location of r's findings from fsys, the
@@ -152,6 +166,7 @@ func Fill(r *ctis.Report, fsys fs.FS, o Options) Stats {
 	for i := range r.Findings {
 		f := &r.Findings[i]
 		if f.Type == ctis.FindingTypeSecret {
+			rd.secretFinding(f)
 			continue
 		}
 		touched := false
