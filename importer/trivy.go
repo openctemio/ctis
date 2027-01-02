@@ -351,9 +351,6 @@ func trivyVulnFinding(v *trivyVuln, target, pkgType string) (ctis.Finding, bool)
 	if v.DataSource != nil {
 		vd.DataSource = &ctis.VulnDataSource{ID: line(v.DataSource.ID, 64), Name: line(v.DataSource.Name, capShort), URL: webURL(line(v.DataSource.URL, capReference))}
 	}
-	if st, ok := trivyVEXStatus(v.Status); ok {
-		f.VEX = &ctis.VEX{Status: st, Source: "trivy"}
-	}
 	// Every source's CVSS goes to scores, then each vendor's rating of the
 	// severity.
 	for _, src := range sortedKeysOf(v.CVSS) {
@@ -410,20 +407,6 @@ func trivyVulnFinding(v *trivyVuln, target, pkgType string) (ctis.Finding, bool)
 	}
 	extras(&f, "pkg_id", v.PkgID, "target", target, "severity_source", v.SeveritySource)
 	return f, true
-}
-
-// trivyVEXStatus maps the status trivy gives a vulnerability. will_not_fix,
-// fix_deferred and end_of_life leave the package affected.
-func trivyVEXStatus(s string) (ctis.VEXStatus, bool) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "fixed":
-		return ctis.VEXStatusFixed, true
-	case "affected", "will_not_fix", "fix_deferred", "end_of_life":
-		return ctis.VEXStatusAffected, true
-	case "under_investigation":
-		return ctis.VEXStatusUnderInvestigation, true
-	}
-	return "", false
 }
 
 // trivyVendorLabel names a trivy vendor severity (0 to 4).
