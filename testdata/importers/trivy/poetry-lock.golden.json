@@ -174,10 +174,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "idna@2.7",
         "severity_source": "ghsa",
@@ -318,10 +314,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "jinja2@2.10",
         "severity_source": "ghsa",
@@ -463,10 +455,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "requests@2.19.1",
         "severity_source": "ghsa",
@@ -615,10 +603,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "urllib3@1.23",
         "severity_source": "ghsa",

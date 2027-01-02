@@ -4,6 +4,10 @@ All notable changes to CTIS. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Fixed
+
+- `importer`: the status trivy gives a vulnerability (`fixed`, `affected`, `will_not_fix`, `fix_deferred`, `end_of_life`, `under_investigation`) is no longer sent as `finding.vex`. It is what the advisory source says of the package (`fixed` means a version with the fix exists, while the installed one is still vulnerable), not an assessment of the product. It stays in `native.status`, and the fixed versions stay in `vulnerability.fixed_versions`. The format and the spec version (2.0) are unchanged.
+
 ## [2.0.6] - 2026-12-24
 
 ### Added

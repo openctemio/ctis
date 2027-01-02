@@ -146,10 +146,6 @@
           "source": "redhat"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "body-parser@1.19.0",
         "severity_source": "ghsa",
@@ -242,10 +238,6 @@
           "source": "redhat"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "cookie@0.4.0",
         "severity_source": "ghsa",
@@ -351,10 +343,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "express@4.17.1",
         "severity_source": "ghsa",
@@ -478,10 +466,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "lodash@4.17.20",
         "severity_source": "ghsa",
@@ -593,10 +577,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "path-to-regexp@0.1.7",
         "severity_source": "ghsa",
@@ -723,10 +703,6 @@
           "source": "ubuntu"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "qs@6.7.0",
         "severity_source": "ghsa",
@@ -845,10 +821,6 @@
           "source": "redhat"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "send@0.17.1",
         "severity_source": "ghsa",
@@ -967,10 +939,6 @@
           "source": "redhat"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "serve-static@1.14.1",
         "severity_source": "ghsa",

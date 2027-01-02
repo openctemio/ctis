@@ -10,7 +10,7 @@ Generated from `importer/spec_trivy.go`; do not edit. Regenerate with `go test .
 
 - Asset: Options.Repository; else the image of an image scan (container_image asset, by its repo digest when the report has one, with the OS as a technology) or the repository of a repository scan; a file-system scan names a local path, so its findings go to Options.DefaultAsset or an unclassified asset (with an issue).
 - One finding per vulnerability, misconfiguration and secret. Severity CRITICAL/HIGH/MEDIUM/LOW/UNKNOWN maps to critical/high/medium/low/info; native.severity keeps the word.
-- Every CVSS source (nvd, ghsa, redhat, ...) and version goes to finding.scores; each vendor severity is a vendor score with the vendor as source; the status is finding.vex.
+- Every CVSS source (nvd, ghsa, redhat, ...) and version goes to finding.scores; each vendor severity is a vendor score with the vendor as source. The status (fixed, affected, will_not_fix, ...) is native.status only: it is what the advisory source says of the package, not an assessment of this product, so it never becomes finding.vex.
 - A secret's match line is masked again with ctis.MaskSecretMatch unless trivy already masked it; the fingerprint is left to the receiver (the secret is masked, so there is nothing to digest). An unmasked match is also masked in every other field (ctis.RedactSecretFinding).
 - Packages (--list-all-pkgs) become dependencies with their PURL; a language result's dependencies carry its target (the manifest or lockfile) as path and their lockfile lines as locations.
 - With the packages of a language result, each vulnerability gets vulnerability.is_direct (its package's relationship is direct), vulnerability.dependency_path (the shortest chain of package ids from the project, or the direct dependency, to the package; at most 32 entries, the first and the 31 nearest the package kept), the package's PURL when the record has none, and the target with the package's first lockfile line as location when the record has no package path.
@@ -79,7 +79,7 @@ Generated from `importer/spec_trivy.go`; do not edit. Regenerate with `go test .
 | `/Results[]/Vulnerabilities[]/PkgIdentifier/UID` |  | trivy-internal package uid |
 | `/Results[]/Vulnerabilities[]/InstalledVersion` | `findings[].vulnerability.installed_version` |  |
 | `/Results[]/Vulnerabilities[]/FixedVersion` | `findings[].vulnerability.fixed_versions, remediation` |  |
-| `/Results[]/Vulnerabilities[]/Status` | `findings[].vex.status` |  |
+| `/Results[]/Vulnerabilities[]/Status` | `findings[].native.status` |  |
 | `/Results[]/Vulnerabilities[]/SeveritySource` | `findings[].scores[] (vendor source)` |  |
 | `/Results[]/Vulnerabilities[]/Severity` | `findings[].severity, native.severity` |  |
 | `/Results[]/Vulnerabilities[]/VendorSeverity` | `findings[].scores[] (vendor)` |  |

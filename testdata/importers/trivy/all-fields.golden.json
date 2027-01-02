@@ -142,10 +142,6 @@
           "source": "redhat"
         }
       ],
-      "vex": {
-        "status": "fixed",
-        "source": "trivy"
-      },
       "source_extra": {
         "pkg_id": "libssl3@3.0.14-1~deb12u1",
         "severity_source": "debian",
